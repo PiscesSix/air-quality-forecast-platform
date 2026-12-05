@@ -24,9 +24,10 @@ def next_backoff(current: float) -> float:
 
 
 async def backfill(state: RealtimeState, client: httpx.AsyncClient, http_url: str,
-                   session: dict) -> int:
-    """Lấy các event còn thiếu qua /api/v1/live/events (chỉ trong BUFFER_HOURS gần nhất)."""
-    current = int(session.get("current_sequence", -1))
+                   current: int) -> int:
+    """Lấy các event còn thiếu qua /api/v1/live/events (chỉ trong BUFFER_HOURS gần nhất).
+
+    `current` là sequence mới nhất đã biết của simulator."""
     after = max(state.last_sequence, current - state.buffer_hours - 1)
     total = 0
     while True:
@@ -55,20 +56,25 @@ async def run_once(state: RealtimeState, http_url: str, ws_url: str, connect=web
         session = r.json()
         state.start_session(session["session_id"])
         state.set_consumer_state("backfilling")
-        n = await backfill(state, client, http_url, session)
+        n = await backfill(state, client, http_url, int(session.get("current_sequence", -1)))
         log.info("backfill %d events (session %s)", n, state.session_id)
-    async with connect(f"{ws_url}/ws/v1/live", open_timeout=HTTP_TIMEOUT, ping_interval=20,
-                       ping_timeout=30, max_size=2**22) as ws:
-        state.set_consumer_state("connected")
-        async for raw in ws:
-            msg = json.loads(raw)
-            kind = msg.get("event_type")
-            if kind == "stream.connected":
-                sid = (msg.get("session") or {}).get("session_id")
-                if sid:
-                    state.start_session(sid)
-            elif kind == "air_quality.observation":
-                await state.ingest(msg)
+        async with connect(f"{ws_url}/ws/v1/live", open_timeout=HTTP_TIMEOUT, ping_interval=20,
+                           ping_timeout=30, max_size=2**22) as ws:
+            state.set_consumer_state("connected")
+            async for raw in ws:
+                msg = json.loads(raw)
+                kind = msg.get("event_type")
+                if kind == "stream.connected":
+                    sess = msg.get("session") or {}
+                    if sess.get("session_id"):
+                        state.start_session(sess["session_id"])
+                        # simulator vẫn phát trong lúc ta mở WS → lấp khoảng thiếu bằng HTTP
+                        await backfill(state, client, http_url, int(sess.get("current_sequence", -1)))
+                elif kind == "air_quality.observation":
+                    if (msg.get("session_id") == state.session_id and state.last_sequence >= 0
+                            and int(msg["sequence"]) > state.last_sequence + 1):
+                        await backfill(state, client, http_url, int(msg["sequence"]) - 1)
+                    await state.ingest(msg)
     raise ConnectionError("WebSocket đã đóng")
 
 

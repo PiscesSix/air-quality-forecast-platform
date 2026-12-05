@@ -7,8 +7,9 @@ from tests.conftest import make_event
 
 
 class FakeWS:
-    def __init__(self, messages):
+    def __init__(self, messages, on_start=None):
         self.messages = messages
+        self.on_start = on_start
 
     async def __aenter__(self):
         return self
@@ -18,17 +19,20 @@ class FakeWS:
 
     def __aiter__(self):
         async def gen():
+            if self.on_start:
+                self.on_start()
             for m in self.messages:
                 yield json.dumps(m)
         return gen()
 
 
-def make_client_factory(session, events):
+def make_client_factory(session, events, ceiling=None):
     def handler(request: httpx.Request):
         if request.url.path == "/api/v1/live":
             return httpx.Response(200, json=session)
         after = int(request.url.params["after_sequence"])
-        evs = [e for e in events if e["sequence"] > after]
+        evs = [e for e in events if e["sequence"] > after
+               and (ceiling is None or e["sequence"] <= ceiling["v"])]
         return httpx.Response(200, json={"session_id": session["session_id"], "after_sequence": after,
                                          "count": len(evs), "events": evs})
     transport = httpx.MockTransport(handler)
@@ -85,3 +89,21 @@ async def test_session_change_on_reconnect_resets(fresh_state):
     except ConnectionError:
         pass
     assert fresh_state.session_id == "new" and fresh_state.last_sequence == 2
+
+
+async def test_gap_between_backfill_and_ws_is_caught_up_not_reset(fresh_state):
+    """Simulator phát thêm event trong lúc mở WebSocket → phải backfill phần thiếu, không reset."""
+    events = [make_event(s) for s in range(40)]
+    ceiling = {"v": 29}  # lúc backfill đầu, simulator mới tới 29
+    session = {"session_id": "sess-1", "current_sequence": 29}
+    ws_msgs = [{"event_type": "stream.connected", "session": {**session, "current_sequence": 35}},
+               events[36], events[37]]  # WS bắt đầu ở 36; 30–35 chỉ có qua HTTP
+    connect = lambda *a, **k: FakeWS(ws_msgs, on_start=lambda: ceiling.update(v=35))
+    try:
+        await run_once(fresh_state, "http://x", "wss://x", connect,
+                       make_client_factory(session, events, ceiling))
+    except ConnectionError:
+        pass
+    assert fresh_state.last_sequence == 37
+    assert fresh_state.resets == []
+    assert fresh_state.station_buffer_points("Dongsi") == 38
