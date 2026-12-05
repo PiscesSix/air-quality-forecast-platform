@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Dự báo chất lượng không khí realtime — Bắc Kinh</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/static/styles.css">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js" defer></script>
+  <script src="/static/dashboard.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <h1>Dự báo PM2.5 realtime</h1>
+      <p>12 trạm quan trắc Bắc Kinh · dự báo 1 giờ tới</p>
+    </div>
+    <div class="statusbar" id="statusBar">
+      <span class="pill pill-wait" id="statePill"><i></i><b id="stateText">Đang kết nối…</b></span>
+      <span class="meta">Session <code id="sessionId">--</code></span>
+      <span class="meta">Sequence <code id="sequence">--</code></span>
+      <span class="meta">Giờ dữ liệu <code id="sourceTime">--</code></span>
+    </div>
+  </header>
+
+  <main>
+    <section class="banner" id="warmBanner" hidden>
+      <div>
+        <strong>Đang khởi động dữ liệu…</strong>
+        <span id="warmText">Cần đủ 25 giờ quan trắc mỗi trạm trước khi dự báo.</span>
+        <span class="muted"> Simulator phát 1 giờ dữ liệu / 2 giây nên chỉ mất khoảng 1 phút.</span>
+      </div>
+      <div class="bar"><div id="warmBar"></div></div>
+    </section>
+
+    <section class="toolbar">
+      <label for="stationSelect">Trạm</label>
+      <select id="stationSelect">
+        {% for s in stations %}<option value="{{ s }}">{{ s }}</option>{% endfor %}
+      </select>
+      <span class="muted" id="updatedAt"></span>
+    </section>
+
+    <section class="cards">
+      <article class="card"><h2>PM2.5 hiện tại</h2>
+        <strong id="observedPm25">--</strong><small>µg/m³</small></article>
+      <article class="card"><h2>Dự báo +1 giờ</h2>
+        <strong id="predictedPm25">--</strong><small id="forecastFor">µg/m³</small></article>
+      <article class="card" id="aqiCard"><h2>Mức chất lượng (dự báo)</h2>
+        <strong id="aqiLabel">--</strong><small id="aqiHint">chờ dữ liệu</small></article>
+      <article class="card"><h2>MAE gần đây</h2>
+        <strong id="recentMae">--</strong><small id="maeHint">µg/m³ · trạm đang chọn</small></article>
+    </section>
+
+    <section class="panel">
+      <h2>Quan trắc và dự báo — <span id="chartStation">--</span></h2>
+      <div class="chart-wrap"><canvas id="forecastChart"></canvas></div>
+      <p class="muted" id="chartNote"></p>
+    </section>
+
+    <div class="grid2">
+      <section class="panel">
+        <h2>So sánh 12 trạm</h2>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Trạm</th><th>PM2.5 hiện tại</th><th>Dự báo +1h</th><th>Mức</th><th>MAE</th></tr></thead>
+            <tbody id="forecastTable"></tbody>
+          </table>
+        </div>
+      </section>
+      <section class="panel">
+        <h2>Thông tin mô hình</h2>
+        <dl class="info" id="modelInfo"><dt>Đang tải…</dt><dd></dd></dl>
+      </section>
+    </div>
+  </main>
+  <footer>Nguồn dữ liệu: Observation Simulator (Dự án 3-0) · Beijing Multi-Site Air Quality, UCI</footer>
+</body>
+</html>

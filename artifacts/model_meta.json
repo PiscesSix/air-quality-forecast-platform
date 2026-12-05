@@ -1,0 +1,41 @@
+{
+  "model_version": "rf-ensemble-v1",
+  "model_type": "voting",
+  "profile": "deploy",
+  "hyperparameters": {
+    "rf": {
+      "n_estimators": 60,
+      "max_depth": 14,
+      "min_samples_leaf": 20,
+      "max_features": 0.5
+    },
+    "et": {
+      "n_estimators": 60,
+      "max_depth": 14,
+      "min_samples_leaf": 20
+    },
+    "hgb": {
+      "max_iter": 300,
+      "learning_rate": 0.05,
+      "max_leaf_nodes": 31
+    }
+  },
+  "horizon_hours": 1,
+  "train_range": [
+    "2013-03-02 00:00:00",
+    "2016-08-31 23:00:00"
+  ],
+  "test_range": [
+    "2016-09-01 00:00:00",
+    "2017-02-28 22:00:00"
+  ],
+  "trained_on": "train+valid (2013-03-01 \u2192 2016-08-31)",
+  "trained_at": "2026-12-05",
+  "fit_seconds": 110.2,
+  "joblib_mb": 18.7,
+  "sklearn_version": "1.9.1",
+  "numpy_version": "2.5.5",
+  "pandas_version": "3.1.2",
+  "python_version": "3.12.13",
+  "n_features": 32
+}

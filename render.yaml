@@ -1,0 +1,28 @@
+services:
+  - type: web
+    name: air-quality-forecast-platform
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn forecast_app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.12"
+      - key: OBSERVATION_HTTP_URL
+        value: https://beijing-observation-simulator.onrender.com
+      - key: OBSERVATION_WS_URL
+        value: wss://beijing-observation-simulator.onrender.com
+      - key: MODEL_PATH
+        value: artifacts/model.joblib
+      - key: FEATURE_COLUMNS_PATH
+        value: artifacts/feature_columns.json
+      - key: METRICS_PATH
+        value: artifacts/metrics.json
+      - key: BUFFER_HOURS
+        value: "48"
+      - key: FORECAST_HORIZON
+        value: "1"
+      - key: MODEL_VERSION
+        value: rf-ensemble-v1

@@ -1,0 +1,13 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.env
+data/raw/
+data/*.parquet
+artifacts/_work/
+*.zip
+.DS_Store
+prompt_da3.md
+da3.pdf
+Hợp đồng*.docx

@@ -1,0 +1,22 @@
+{
+ "event_type": "stream.connected",
+ "schema_version": "1.0",
+ "shared": true,
+ "session": {
+  "session_id": "50937aaa59e14a62b995d7c34af9f36e",
+  "shared": true,
+  "status": "running",
+  "start_datetime": "2013-03-01T00:00:00+08:00",
+  "end_datetime": null,
+  "speed_seconds": 2.0,
+  "loop": true,
+  "current_sequence": 26,
+  "current_index": 26,
+  "current_source_datetime": "2013-03-02T02:00:00+08:00",
+  "cycle": 0,
+  "event_count": 26,
+  "websocket_url": "/ws/v1/live",
+  "events_url": "/api/v1/live/events",
+  "created_at": "2026-12-05T15:44:27.837555+00:00"
+ }
+}
