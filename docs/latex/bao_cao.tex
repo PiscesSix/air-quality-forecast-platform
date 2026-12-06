@@ -1,0 +1,273 @@
+% Báo cáo Dự án 3 – Dự báo chất lượng không khí realtime.
+% Biên dịch: pdflatex bao_cao.tex (chạy 2 lần) hoặc tải cả thư mục docs lên Overleaf.
+\documentclass[12pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T5]{fontenc}
+\usepackage{lmodern}
+\usepackage[a4paper,margin=2.5cm]{geometry}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{enumitem}
+\usepackage{float}
+\usepackage{caption}
+\usepackage{xcolor}
+\usepackage[hidelinks]{hyperref}
+\usepackage{fancyhdr}
+\usepackage{setspace}
+
+\graphicspath{{../figures/}}
+\setstretch{1.15}
+\setlength{\parskip}{4pt}
+\setlist{itemsep=2pt,topsep=3pt}
+\captionsetup{font=small,labelfont=bf}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small Dự án 3 -- Dự báo chất lượng không khí realtime}
+\fancyfoot[C]{\thepage}
+\renewcommand{\headrulewidth}{0.3pt}
+
+\newcommand{\code}[1]{\texttt{\small #1}}
+\newcommand{\ugm}{$\mu$g/m$^3$}
+\newcommand{\figw}{0.92\textwidth}
+
+\begin{document}
+
+% ------------------------------------------------------------------ trang bìa
+\begin{titlepage}
+\centering
+\vspace*{2.5cm}
+{\large TRƯỜNG: [Tên trường]\par}
+\vspace{2.2cm}
+{\Huge\bfseries Dự báo chất lượng không khí realtime\par}
+\vspace{0.6cm}
+{\Large Random Forest, Ensemble Learning, FastAPI và triển khai trên Render\par}
+\vspace{1.2cm}
+{\large Dự án 3 (DA3)\par}
+\vspace{3cm}
+\begin{tabular}{rl}
+Nhóm: & [Tên nhóm / thành viên] \\
+Giảng viên: & [Tên giảng viên] \\
+\end{tabular}
+\vfill
+{\large \today}
+\end{titlepage}
+
+\tableofcontents
+\newpage
+
+% ------------------------------------------------------------------ 1
+\section{Bài toán}
+Bụi mịn PM2.5 ảnh hưởng trực tiếp đến sức khỏe, nên việc biết trước mức PM2.5 của giờ kế tiếp giúp người dân và cơ quan quản lý chủ động hơn. Với mỗi trạm quan trắc, nhóm dự báo PM2.5 tại thời điểm $t+1$ giờ từ dữ liệu đến thời điểm $t$ (lookback 24 giờ). Nhóm dùng \textbf{một mô hình chung cho 12 trạm} (có đặc trưng \code{station}) và đánh giá cả tổng thể lẫn theo từng trạm.
+
+Mục tiêu của sản phẩm:
+\begin{enumerate}
+  \item huấn luyện và so sánh Random Forest với các mô hình ensemble;
+  \item xây Forecast API bằng FastAPI, tự nhận dữ liệu realtime từ simulator;
+  \item xây giao diện web hiển thị quan trắc, dự báo và sai số;
+  \item triển khai trên một Web Service Render free.
+\end{enumerate}
+
+% ------------------------------------------------------------------ 2
+\section{Dữ liệu}
+Nhóm dùng bộ \textbf{Beijing Multi-Site Air Quality} (UCI): 12 trạm, 35\,064 giờ mỗi trạm (từ 2013-03-01 đến 2017-02-28), tổng 420\,768 dòng. Có 6 chất ô nhiễm (PM2.5, PM10, SO$_2$, NO$_2$, CO, O$_3$) và 5 biến khí tượng (nhiệt độ, áp suất, điểm sương, mưa, tốc độ gió). Cột hướng gió dạng chữ (\code{wd}) bị bỏ vì \code{wind\_speed} đã mang thông tin chính, còn one-hot 16 hướng làm mô hình nặng hơn mà ít lợi ích. Tỉ lệ thiếu: PM2.5 là 2,1\%, CO là 4,9\%, các cột khác từ 0,1\% đến 3,2\%.
+
+Nguồn realtime là \emph{Observation Simulator} của giảng viên: phát 1 giờ dữ liệu của 12 trạm mỗi 2 giây và lặp lại khi hết dữ liệu. Schema thật được ghi trong \code{docs/SIMULATOR\_SCHEMA.md}.
+
+% ------------------------------------------------------------------ 3
+\section{Tiền xử lý và chia tập}
+Dữ liệu được chia \textbf{theo thời gian}, không random (Bảng~\ref{tab:split}). Giá trị thiếu được lấp bằng \emph{forward fill} trong từng trạm; vì chỉ dùng giá trị quá khứ nên không rò rỉ tương lai. Mô hình cuối được fit lại trên train và validation.
+
+\begin{table}[H]
+\centering
+\caption{Chia tập theo thời gian}\label{tab:split}
+\begin{tabular}{llr}
+\toprule
+Tập & Khoảng thời gian & Số dòng \\
+\midrule
+Train & 2013-03-01 $\to$ 2015-12-31 & 298\,080 \\
+Validation & 2016-01-01 $\to$ 2016-08-31 & 70\,272 \\
+Test & 2016-09-01 $\to$ 2017-02-28 & 52\,116 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+% ------------------------------------------------------------------ 4
+\section{Đặc trưng và chống data leakage}
+Có 32 đặc trưng: thời gian (hour, day-of-week, month dạng sin-cos), 6 chất ô nhiễm và 5 biến khí tượng tại $t$, \code{pm25\_lag\_\{1,2,3,6,12,24\}}, rolling mean và std của PM2.5 theo cửa sổ $\{3,6,12,24\}$, và \code{station} (one-hot qua \code{ColumnTransformer}). Nhãn \code{pm25\_target} là PM2.5 của giờ kế tiếp.
+
+\subsection{Chống leakage}
+\begin{itemize}
+  \item Lag và rolling chỉ nhìn quá khứ: rolling được tính \textbf{sau khi \code{shift(1)}}, nên không bao gồm PM2.5 hiện tại.
+  \item Mọi phép dịch và rolling thực hiện theo từng trạm.
+  \item Chia tập theo thời gian; \code{OneHotEncoder} chỉ fit trên train.
+  \item Có test tự động: đổi dữ liệu tương lai không làm đổi đặc trưng tại $t$.
+\end{itemize}
+
+\subsection{Đồng nhất đặc trưng giữa train và realtime}
+Lỗi hay gặp là đặc trưng lúc chạy realtime khác lúc train (slide hướng dẫn chỉ tính hour sin/cos ở realtime, thiếu thứ và tháng). Nhóm viết \textbf{một hàm duy nhất} \code{add\_features} trong \code{forecast\_app/features.py}: training gọi trên cả bộ dữ liệu, serving gọi trên buffer từng trạm rồi lấy dòng cuối. Test so sánh hai đường trên cùng một đoạn 30 giờ của một trạm và yêu cầu kết quả bằng nhau (\code{assert\_allclose}).
+
+% ------------------------------------------------------------------ 5
+\section{Các mô hình}
+\begin{table}[H]
+\centering
+\caption{Các mô hình được so sánh}\label{tab:models}
+\small
+\begin{tabular}{p{3.6cm}p{11cm}}
+\toprule
+Mô hình & Mô tả \\
+\midrule
+Baseline \code{pm25\_lag\_1} & Theo slide (thực chất là dự báo 2 bước nên yếu). \\
+Persistence & Dự báo bằng PM2.5 hiện tại (baseline công bằng). \\
+Random Forest & 60 cây, \code{max\_depth} 14, \code{min\_samples\_leaf} 20, \code{max\_features} 0,5. \\
+Voting & RF + ExtraTrees + HistGradientBoosting, trọng số 0,40 / 0,35 / 0,25. \\
+Stacking & Base như Voting, meta-model Ridge, out-of-fold bằng \code{TimeSeriesSplit}; chạy trên tập con từ 2015-01. \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Có hai điểm cần nói rõ. Thứ nhất, \code{StackingRegressor(cv=TimeSeriesSplit)} của scikit-learn báo lỗi \emph{cross\_val\_predict only works for partitions}, nên nhóm tự cài \code{TimeSeriesStackingRegressor} đúng tinh thần slide. Thứ hai, hyperparameter trong slide (300 cây, depth 24) tạo file joblib \textbf{462 MB}, vượt giới hạn 100 MB của GitHub và RAM 512 MB của Render. Cấu hình gọn hơn khoảng 25 lần cho MAE tương đương (mục~\ref{sec:results}).
+
+% ------------------------------------------------------------------ 6
+\section{Kết quả}\label{sec:results}
+Đơn vị là \ugm. Mô hình fit trên train, đánh giá trên tập test (chưa từng dùng để chọn tham số).
+
+\begin{table}[H]
+\centering
+\caption{Kết quả trên tập test}\label{tab:results}
+\begin{tabular}{lrrr}
+\toprule
+Mô hình & MAE & RMSE & $R^2$ \\
+\midrule
+Baseline \code{pm25\_lag\_1} & 18,74 & 36,16 & 0,867 \\
+Persistence & 11,36 & 22,92 & 0,947 \\
+Random Forest & 10,66 & 21,35 & 0,954 \\
+\textbf{Voting (triển khai)} & \textbf{10,69} & \textbf{21,65} & \textbf{0,952} \\
+Stacking (tập con) & 11,10 & 21,96 & 0,951 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\figw]{model_comparison.png}
+\caption{So sánh các mô hình}
+\end{figure}
+
+\textbf{Nhận xét.} Các mô hình cây tốt hơn persistence khoảng 6\% MAE và tốt hơn baseline \code{pm25\_lag\_1} rất nhiều. Random Forest và Voting gần như ngang nhau; Stacking kém hơn do chỉ train trên một phần dữ liệu. Dự báo 1 giờ chủ yếu dựa vào PM2.5 hiện tại và vài lag gần nhất (độ quan trọng: \code{pm25} 0,53; \code{pm25\_lag\_1} 0,24; \code{pm25\_roll\_mean\_3} 0,12), nên chênh lệch giữa các thuật toán không lớn. Trạm Dingling có MAE cao hơn persistence (11,1 so với 9,2): đây là trạm ngoại ô, ít biến động nên quán tính đã rất tốt.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\figw]{mae_by_station.png}
+\caption{MAE theo từng trạm}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\figw]{feature_importance.png}
+\caption{Độ quan trọng của đặc trưng}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\figw]{actual_vs_predicted.png}
+\caption{PM2.5 thực tế và dự báo}
+\end{figure}
+
+Bảng đầy đủ (valid, test, theo từng trạm) nằm ở \code{docs/results.md}; đánh đổi kích thước mô hình nằm ở \code{docs/DECISIONS.md}.
+
+Mô hình triển khai là \textbf{Voting}: file \code{model.joblib} nặng 18,7 MB (compress=3), tiến trình dùng khoảng 300--350 MB RAM, dự báo 12 trạm mất khoảng 60 ms.
+
+% ------------------------------------------------------------------ 7
+\section{Kiến trúc realtime}
+Luồng dữ liệu:
+\[
+\text{Simulator} \to \text{Consumer} \to \text{Buffer RAM} \to \text{Feature} \to \text{Model} \to \text{API} \to \text{Giao diện}
+\]
+Song song với đó, mỗi quan trắc, dự báo và sai số được ghi vào cơ sở dữ liệu (mục~\ref{sec:db}).
+
+\begin{itemize}
+  \item \textbf{Consumer} chạy nền trong \code{lifespan} của FastAPI: \code{GET /api/v1/live} lấy session, backfill 48 giờ gần nhất qua \code{/api/v1/live/events}, rồi mở \code{wss://.../ws/v1/live} để nhận event. Mất kết nối thì reconnect với exponential backoff (từ 1 s đến tối đa 60 s, có jitter).
+  \item \textbf{Buffer}: mỗi trạm một \code{deque(maxlen=48)}. Cần ít nhất 25 điểm mới dự báo; chưa đủ thì trạng thái là \code{warming\_up}.
+  \item \textbf{Chống lỗi dữ liệu}: bỏ event trùng theo \code{(session\_id, sequence)}; đổi \code{session\_id} hoặc thời gian không liên tục (simulator quay vòng, mất event) thì reset buffer để lag và rolling không trộn hai đoạn.
+  \item \textbf{Đối chiếu sai số}: mỗi dự báo được lưu; khi quan trắc của giờ $t+1$ tới thì tính sai số tuyệt đối, giao diện hiển thị MAE 24 giờ gần nhất.
+\end{itemize}
+
+% ------------------------------------------------------------------ 8
+\section{Cơ sở dữ liệu}\label{sec:db}
+Buffer trong RAM chỉ phục vụ dự báo nên mất khi service khởi động lại. Để lưu lịch sử, hệ thống ghi vào database theo cơ chế đã dùng ở dự án \code{iris-svm-fastapi}.
+
+\begin{itemize}
+  \item \textbf{Hai backend, một mã nguồn}: không đặt \code{DATABASE\_URL} thì dùng SQLite (\code{data/app.db}) khi chạy local; đặt \code{DATABASE\_URL} thì dùng PostgreSQL (Render Postgres). Kết nối PostgreSQL đi qua pool \code{psycopg\_pool} và được bọc lại để mã truy vấn dùng chung API kiểu \code{sqlite3}.
+  \item \textbf{Migration đánh số}: các file trong \code{forecast\_app/db/migrations/} (SQLite) và \code{migrations/postgres/} chạy đúng một lần lúc khởi động và được ghi vào bảng \code{schema\_migrations}. Đổi schema bằng file mới, không sửa file cũ nên không mất dữ liệu.
+  \item \textbf{Các bảng}: \code{observations} (quan trắc từng trạm), \code{forecasts} (dự báo +1 giờ kèm \code{actual\_pm25} và \code{abs\_error} khi quan trắc thật của giờ kế tiếp tới), \code{model\_runs} và \code{model\_metrics} (bảng đánh giá mô hình, lưu một lần cho mỗi phiên bản), \code{users} (tài khoản).
+  \item \textbf{Chống trùng}: ràng buộc \code{UNIQUE (session\_id, sequence, station[, horizon\_hours])} cùng \code{ON CONFLICT DO NOTHING}, nên backfill hoặc reconnect ghi lại event cũ không tạo bản ghi trùng.
+  \item \textbf{Không làm hỏng realtime}: ghi database chạy trong thread riêng và là ``best effort''; lỗi database chỉ được log (\code{/api/v1/status} có bộ đếm \code{errors}), consumer và giao diện vẫn chạy bình thường.
+  \item \textbf{Giới hạn dung lượng}: simulator phát 1 event mỗi 2 giây (khoảng một triệu dòng mỗi ngày) trong khi Postgres free chỉ có 1 GB, nên dữ liệu cũ hơn \code{DB\_RETENTION\_HOURS} (mặc định 72 giờ) tự bị xóa.
+  \item \textbf{Tài khoản và phân quyền}: mật khẩu băm bcrypt, đăng nhập nhận token JWT (HS256). Xuất Excel cần đăng nhập. Trang SQL chỉ dành cho tài khoản \code{admin} (mật khẩu lấy từ biến \code{ADMIN\_PASSWORD}), chạy một câu SELECT mỗi lần trong transaction chỉ đọc, giới hạn 500 dòng và che cột \code{password\_hash}; tên \code{admin} không đăng ký được từ web.
+\end{itemize}
+
+\textbf{Kiểm thử.} 21 test riêng cho tầng database (ghi và chấm sai số, không nhân đôi khi phát lại, DB lỗi không làm hỏng ingest, dọn dữ liệu cũ, đăng ký và đăng nhập, xuất Excel, trang SQL từ chối mọi lệnh ghi) chạy cả trên SQLite và PostgreSQL thật.
+
+Trên bản triển khai, sau vài phút đầu database đã lưu hàng nghìn dòng quan trắc và dự báo. MAE tính lại từ database (dự báo đã có quan trắc thật) dao động quanh 6--10 \ugm\ tùy đoạn dữ liệu simulator đang phát. Con số này lạc quan hơn MAE kiểm thử 10,69 ở những đoạn mô hình đã học (xem mục~\ref{sec:limits}).
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\figw]{dashboard_history.png}
+\caption{Trang Lịch sử dự báo (dữ liệu từ database)}
+\end{figure}
+
+% ------------------------------------------------------------------ 9
+\section{API}
+Các endpoint công khai: \code{GET /health}, \code{/api/v1/model}, \code{/api/v1/metrics}, \code{/api/v1/forecasts/latest}, \code{/api/v1/forecasts/\{station\}}, \code{/api/v1/observations/latest}, \code{/api/v1/status} và \code{GET /} (giao diện). Phần database thêm \code{GET /api/v1/db/forecasts}, \code{/api/v1/db/summary}, \code{/api/v1/db/model-runs}, \code{/api/v1/db/analysis} (công khai), \code{POST /api/v1/auth/register} và \code{/login}, \code{GET /api/v1/auth/me}, \code{GET /api/v1/export/forecasts.xlsx} (cần đăng nhập) và \code{/api/v1/sql/*} (chỉ admin, chỉ đọc). \code{/health} luôn trả 200 kể cả khi đang reconnect, kèm trạng thái chi tiết.
+
+% ------------------------------------------------------------------ 10
+\section{Giao diện web}
+Giao diện là ứng dụng một trang (SPA) viết bằng JavaScript thuần, phục vụ cùng origin với API (không cần CORS), polling 5 giây, vẽ biểu đồ bằng Chart.js. Bố cục gồm thanh tiêu đề (trạng thái realtime, trạm đang xem, menu người dùng), thanh bên điều hướng và danh sách 12 trạm kèm mức dự báo. Có 9 trang:
+
+\begin{itemize}
+  \item \textbf{Tổng quan}: khối nguồn dữ liệu simulator (session, sequence, thời điểm dữ liệu, số sự kiện), 4 chỉ số chính (PM2.5 hiện tại, dự báo +1 giờ, mức chất lượng theo màu, MAE gần đây), biểu đồ quan trắc và dự báo, sơ đồ 12 trạm, bảng so sánh trạm.
+  \item \textbf{Các trạm}: 12 thẻ trạm kèm tiến độ buffer.
+  \item \textbf{So sánh mô hình}: bảng valid/test, MAE theo mô hình và theo trạm, cấu hình triển khai, đánh đổi kích thước.
+  \item \textbf{Lịch sử dự báo}: dữ liệu từ database, có lọc và phân trang, xuất Excel khi đã đăng nhập.
+  \item \textbf{Dữ liệu SQL}: chỉ admin, xem bảng và chạy SELECT chỉ đọc.
+  \item \textbf{Hệ thống}: trạng thái consumer, buffer theo trạm, nhật ký reset.
+  \item \textbf{Phân tích nâng cao}: phân bố sai số, thật so với dự báo, MAE theo giờ.
+  \item \textbf{Báo cáo DA3} và \textbf{Đăng nhập / Đăng ký}.
+\end{itemize}
+Trạng thái warming up hiển thị bằng thanh tiến độ thân thiện thay vì báo lỗi.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\figw]{dashboard.png}
+\caption{Trang Tổng quan}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\figw]{dashboard_compare.png}
+\caption{Trang So sánh mô hình}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\figw]{dashboard_analysis.png}
+\caption{Trang Phân tích nâng cao}
+\end{figure}
+
+% ------------------------------------------------------------------ 11
+\section{Triển khai}
+Hệ thống chạy trên một Web Service Render free kèm một Render Postgres free, khai báo trong \code{render.yaml}. \code{DATABASE\_URL}, \code{JWT\_SECRET} và \code{ADMIN\_PASSWORD} do Render gắn hoặc sinh; Postgres free hết hạn sau 30 ngày. Lệnh build là \code{pip install -r requirements.txt}, lệnh start là \code{uvicorn forecast\_app.main:app --host 0.0.0.0 --port \$PORT}, health check là \code{/health}. Hệ thống không train khi khởi động: artifact đã được commit và chỉ nạp lúc start. Phiên bản Python, scikit-learn, numpy và pandas được pin khớp lúc train. Các bước chi tiết nằm trong \code{README.md}.
+
+% ------------------------------------------------------------------ 12
+\section{Hạn chế và hướng phát triển}\label{sec:limits}
+\begin{itemize}
+  \item Simulator phát lại dữ liệu đã dùng để train (đến 2016-08), nên MAE realtime trong phần phát lại đó lạc quan; số liệu trung thực là metric trên tập test.
+  \item Chỉ dự báo horizon 1 giờ; có thể mở rộng sang 3, 6 và 24 giờ.
+  \item Chưa dùng dữ liệu thời tiết dự báo và chưa tận dụng quan hệ không gian giữa các trạm (PM2.5 của trạm lân cận).
+  \item Buffer realtime nằm trong RAM nên mất khi service khởi động lại (đã có backfill nên khôi phục nhanh); lịch sử dài hạn nằm trong database nhưng bị dọn sau 72 giờ và Postgres free hết hạn sau 30 ngày.
+  \item Render free ngủ khi nhàn rỗi nên cold start mất 30--60 giây.
+\end{itemize}
+\textbf{Hướng phát triển}: tối ưu bằng gradient boosting hoặc LightGBM, khoảng tin cậy dự báo (quantile), cảnh báo theo ngưỡng AQI, dùng dữ liệu đã lưu để theo dõi trôi dạt mô hình (drift) và huấn luyện lại định kỳ.
+
+\end{document}
