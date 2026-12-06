@@ -69,7 +69,17 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="Air Quality Forecast Service", version="1.0.0", lifespan=lifespan)
-app.mount("/static", StaticFiles(directory=PKG / "static"), name="static")
+class WebStaticFiles(StaticFiles):
+    """StaticFiles với `Cache-Control: no-cache` để deploy mới có hiệu lực ngay ở lần tải sau
+    (vẫn cache được: mỗi lần chỉ kiểm tra ETag, file không đổi thì trả 304)."""
+
+    async def get_response(self, path, scope):
+        response = await super().get_response(path, scope)
+        response.headers["Cache-Control"] = "no-cache"
+        return response
+
+
+app.mount("/static", WebStaticFiles(directory=PKG / "static"), name="static")
 templates = Jinja2Templates(directory=PKG / "templates")
 app.include_router(db_router)
 
@@ -98,6 +108,15 @@ def model_info(request: Request):
     if model is None:
         raise HTTPException(503, "Model chưa được nạp")
     return model.info()
+
+
+@app.get("/api/v1/metrics")
+def metrics(request: Request):
+    """Toàn bộ metrics.json (overall + by_station, valid + test) cho trang So sánh mô hình."""
+    model = request.app.state.model
+    if model is None or not model.metrics:
+        raise HTTPException(503, "Chưa có metrics")
+    return model.metrics
 
 
 @app.get("/api/v1/forecasts/latest", response_model=ForecastResponse)

@@ -77,3 +77,48 @@ def model_runs(conn=Depends(get_conn)):
                                "WHERE run_id = ? ORDER BY id", (run["id"],)).fetchall()
         out.append({**dict(run), "metrics": [dict(m) for m in metrics]})
     return {"runs": out}
+
+
+HIST_BINS = [-60, -40, -30, -20, -10, -5, 0, 5, 10, 20, 30, 40, 60]
+ANALYSIS_ROWS = 20000
+
+
+@router.get("/analysis")
+def analysis(station: str | None = None, conn=Depends(get_conn)):
+    """Phân tích sai số trên các dự báo đã có quan trắc thật: phân bố sai số (thật − dự báo),
+    điểm thật–dự báo (mẫu ≤ 400 điểm), MAE theo giờ trong ngày và độ lệch trung bình (bias)."""
+    where, args = ["actual_pm25 IS NOT NULL"], []
+    if station:
+        where.append("station = ?")
+        args.append(station)
+    rows = conn.execute(
+        "SELECT station, forecast_time, predicted_pm25, actual_pm25 FROM forecasts WHERE "
+        + " AND ".join(where) + " ORDER BY id DESC LIMIT ?", [*args, ANALYSIS_ROWS]).fetchall()
+    errors = [r["actual_pm25"] - r["predicted_pm25"] for r in rows]
+    edges = HIST_BINS
+    counts = [0] * (len(edges) + 1)  # < edges[0], [edges[i-1], edges[i]), >= edges[-1]
+    for e in errors:
+        i = 0
+        while i < len(edges) and e >= edges[i]:
+            i += 1
+        counts[i] += 1
+    labels = ([f"< {edges[0]}"] + [f"{edges[i]} … {edges[i + 1]}" for i in range(len(edges) - 1)]
+              + [f"≥ {edges[-1]}"])
+    step = max(1, len(rows) // 400)
+    scatter = [{"x": r["actual_pm25"], "y": r["predicted_pm25"]} for r in rows[::step]]
+    by_hour: dict[int, list[float]] = {}
+    for r in rows:
+        try:
+            hour = int(str(r["forecast_time"])[11:13])
+        except ValueError:
+            continue
+        by_hour.setdefault(hour, []).append(abs(r["actual_pm25"] - r["predicted_pm25"]))
+    n = len(errors)
+    return {
+        "station": station, "n": n,
+        "bias": sum(errors) / n if n else None,
+        "mae": sum(abs(e) for e in errors) / n if n else None,
+        "histogram": {"labels": labels, "counts": counts},
+        "scatter": scatter,
+        "mae_by_hour": [{"hour": h, "mae": sum(v) / len(v), "n": len(v)} for h, v in sorted(by_hour.items())],
+    }

@@ -52,6 +52,6 @@ def test_warming_up_is_not_an_error(client):
 
 def test_dashboard_and_static(client):
     r = client.get("/")
-    assert r.status_code == 200 and "stationSelect" in r.text and "/static/dashboard.js" in r.text
-    assert client.get("/static/dashboard.js").status_code == 200
-    assert client.get("/static/styles.css").status_code == 200
+    assert r.status_code == 200 and "/static/js/app.js" in r.text
+    assert client.get("/static/js/app.js").status_code == 200
+    assert client.get("/static/css/app.css").status_code == 200

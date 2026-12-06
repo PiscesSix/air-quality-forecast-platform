@@ -1,205 +1,37 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="vi">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>AirScope · Dự báo PM2.5 realtime Bắc Kinh</title>
-  <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="/static/styles.css">
-  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js" defer></script>
-  <script src="/static/dashboard.js" defer></script>
-  <script src="/static/data.js" defer></script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AirScope — Dự báo chất lượng không khí realtime</title>
+<meta name="description" content="Dự báo PM2.5 một giờ tới cho 12 trạm Bắc Kinh bằng Random Forest và Ensemble Learning.">
+<link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/static/css/app.css">
+<script src="/static/vendor/chart.umd.min.js"></script>
+<script type="module" src="/static/js/app.js"></script>
 </head>
 <body>
-  <header class="nav">
-    <div class="wrap navbar">
-      <a class="logo" href="/" aria-label="AirScope"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 8h11a3 3 0 1 0-3-3M3 12h16a3 3 0 1 1-3 3M3 16h8a3 3 0 1 1-3 3"/></svg>AirScope</a>
-      <nav class="tabs" role="tablist">
-        <button class="tab active" data-tab="overview" role="tab">Tổng quan</button>
-        <button class="tab" data-tab="model" role="tab">Mô hình</button>
-        <button class="tab" data-tab="data" role="tab">Dữ liệu</button>
-        <button class="tab" data-tab="report" role="tab">Báo cáo DA3</button>
-      </nav>
-      <span class="live" id="statePill" data-s="wait"><i></i><b id="stateText">Đang kết nối…</b></span>
+<div class="app">
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-icon" id="pageIcon"></div>
+      <div>
+        <h1 id="pageTitle">AirScope</h1>
+        <p id="pageSub">Đang tải…</p>
+      </div>
+    </div>
+    <div class="top-actions">
+      <span class="pill live wait" id="livePill"><span>Đang kết nối…</span></span>
+      <span class="pill" id="viewingPill"></span>
+      <div class="user-menu" id="userMenu"></div>
     </div>
   </header>
-
-  <main class="wrap">
-    <!-- ================= TỔNG QUAN ================= -->
-    <section id="tab-overview" class="view active">
-      <p class="eyebrow">Bản tin quan trắc realtime</p>
-      <h1>Không khí Bắc Kinh</h1>
-      <p class="lede">Theo dõi PM2.5 tại 12 trạm và dự báo nồng độ trong giờ tiếp theo.</p>
-
-      <div class="meta-row">
-        <span>Session <code id="sessionId">--</code></span>
-        <span>Sequence <code id="sequence">--</code></span>
-        <span>Giờ dữ liệu <code id="sourceTime">--</code></span>
-        <span class="muted" id="updatedAt"></span>
-      </div>
-
-      <section class="banner" id="warmBanner" hidden>
-        <div><strong>Đang khởi động dữ liệu.</strong> <span id="warmText"></span>
-          <span class="muted">Simulator phát 1 giờ dữ liệu mỗi 2 giây nên mất khoảng 1 phút.</span></div>
-        <div class="bar"><div id="warmBar"></div></div>
-      </section>
-
-      <div class="toolbar">
-        <label for="stationSelect">Trạm quan trắc</label>
-        <select id="stationSelect">
-          {% for s in stations %}<option value="{{ s }}">{{ s }}</option>{% endfor %}
-        </select>
-        <span class="muted right">Chu kỳ quan trắc <b>1 giờ</b></span>
-      </div>
-
-      <section class="kpis">
-        <div class="kpi"><span class="k">PM2.5 hiện tại</span><strong id="observedPm25">--</strong><span class="u">µg/m³</span><span class="n">Quan trắc gần nhất</span></div>
-        <div class="kpi"><span class="k">Dự báo +1 giờ</span><strong id="predictedPm25">--</strong><span class="u">µg/m³</span><span class="n" id="forecastFor">Mô hình Voting</span></div>
-        <div class="kpi" id="aqiCard"><span class="k">Mức chất lượng (dự báo)</span><strong id="aqiLabel" class="word">--</strong><span class="n" id="aqiHint">chờ dữ liệu</span></div>
-        <div class="kpi"><span class="k">MAE gần đây</span><strong id="recentMae">--</strong><span class="u">µg/m³</span><span class="n" id="maeHint">trạm đang chọn</span></div>
-      </section>
-
-      <div class="cols">
-        <section>
-          <h2>Diễn biến PM2.5</h2>
-          <p class="sub"><span id="chartStation">--</span> · nồng độ (µg/m³)</p>
-          <div class="chart-wrap"><canvas id="forecastChart"></canvas></div>
-          <p class="muted" id="chartNote"></p>
-        </section>
-        <aside>
-          <h2>Mạng lưới quan trắc</h2>
-          <p class="sub">Vị trí tương đối 12 trạm · màu theo mức dự báo</p>
-          <svg id="stationMap" viewBox="0 0 320 220" role="img" aria-label="Sơ đồ 12 trạm"></svg>
-          <p class="muted">Chọn một điểm để xem trạm.</p>
-        </aside>
-      </div>
-
-      <div class="cols">
-        <section>
-          <h2>So sánh các trạm</h2>
-          <p class="sub">PM2.5 thật từ simulator · µg/m³</p>
-          <div class="table-wrap"><table>
-            <thead><tr><th>Trạm quan trắc</th><th class="num">Hiện tại</th><th class="num">Dự báo +1h</th><th class="num">Thay đổi</th><th>Mức</th><th class="num">MAE</th></tr></thead>
-            <tbody id="forecastTable"></tbody>
-          </table></div>
-        </section>
-        <aside>
-          <h2>Hiệu năng mô hình</h2>
-          <dl class="stats" id="perfList"><dt>Đang tải…</dt><dd></dd></dl>
-          <a href="#" class="link" data-goto="model">Xem thông tin mô hình →</a>
-        </aside>
-      </div>
-    </section>
-
-    <!-- ================= MÔ HÌNH ================= -->
-    <section id="tab-model" class="view">
-      <p class="eyebrow">Mô hình</p>
-      <h1>Ensemble Learning</h1>
-      <p class="lede">Random Forest tổng hợp dự đoán của nhiều cây quyết định. Mô hình triển khai là <b>Voting</b>: trung bình có trọng số của Random Forest, Extra Trees và HistGradientBoosting.</p>
-      <div class="cols">
-        <section>
-          <h2>So sánh trên tập kiểm thử</h2>
-          <p class="sub">2016-09 → 2017-02 · PM2.5 +1 giờ · fit trên train</p>
-          <div class="table-wrap"><table>
-            <thead><tr><th>Mô hình</th><th class="num">MAE</th><th class="num">RMSE</th><th class="num">R²</th></tr></thead>
-            <tbody id="compareTable"></tbody>
-          </table></div>
-          <p class="muted">Persistence = dự báo bằng PM2.5 hiện tại. <code>pm25_lag_1</code> là baseline theo slide.</p>
-        </section>
-        <aside>
-          <h2>Thành phần</h2>
-          <dl class="stats" id="modelInfo"><dt>Đang tải…</dt><dd></dd></dl>
-        </aside>
-      </div>
-      <section>
-        <h2>Đặc trưng đầu vào</h2>
-        <p class="sub" id="featureCount"></p>
-        <p class="chips" id="featureChips"></p>
-      </section>
-    </section>
-
-    <!-- ================= DỮ LIỆU (DATABASE) ================= -->
-    <section id="tab-data" class="view">
-      <p class="eyebrow">Cơ sở dữ liệu</p>
-      <h1>Lịch sử đã lưu</h1>
-      <p class="lede">Mỗi quan trắc, dự báo và sai số thực tế được ghi vào database (<code id="dbBackend">--</code>), nên số liệu không mất khi service khởi động lại.</p>
-
-      <section class="kpis">
-        <div class="kpi"><span class="k">Quan trắc đã lưu</span><strong id="dbObs">--</strong><span class="n">dòng · mỗi trạm mỗi giờ</span></div>
-        <div class="kpi"><span class="k">Dự báo đã lưu</span><strong id="dbFc">--</strong><span class="n" id="dbScored">--</span></div>
-        <div class="kpi"><span class="k">MAE thực tế</span><strong id="dbMae">--</strong><span class="u">µg/m³</span><span class="n">trên dự báo đã có quan trắc thật</span></div>
-        <div class="kpi"><span class="k">RMSE thực tế</span><strong id="dbRmse">--</strong><span class="u">µg/m³</span><span class="n" id="dbSpan">--</span></div>
-      </section>
-
-      <div class="cols">
-        <section>
-          <h2>Dự báo gần đây</h2>
-          <div class="toolbar">
-            <label for="dbStation">Trạm</label>
-            <select id="dbStation"><option value="">Tất cả</option>{% for s in stations %}<option value="{{ s }}">{{ s }}</option>{% endfor %}</select>
-            <label><input type="checkbox" id="dbScoredOnly"> chỉ dòng đã có thực tế</label>
-            <span class="right"><button class="btn" id="dbPrev">←</button> <span id="dbPage">1/1</span> <button class="btn" id="dbNext">→</button></span>
-          </div>
-          <div class="table-wrap"><table>
-            <thead><tr><th>Trạm</th><th>Dự báo cho</th><th class="num">Dự báo</th><th class="num">Thực tế</th><th class="num">Sai số</th></tr></thead>
-            <tbody id="dbRows"></tbody>
-          </table></div>
-        </section>
-        <aside>
-          <h2>MAE theo trạm</h2>
-          <p class="sub">Tính từ database</p>
-          <dl class="stats" id="dbByStation"><dt>Chưa có dữ liệu</dt><dd></dd></dl>
-        </aside>
-      </div>
-
-      <section>
-        <h2>Tài khoản</h2>
-        <p class="sub">Đăng nhập để xuất Excel. Tài khoản quản trị còn xem được bảng SQL (chỉ đọc).</p>
-        <form id="authForm" class="inline-form">
-          <input id="authUser" placeholder="Tên đăng nhập" autocomplete="username" minlength="3" required>
-          <input id="authPass" type="password" placeholder="Mật khẩu (≥ 6 ký tự)" autocomplete="current-password" minlength="6" required>
-          <button class="btn primary" type="submit" data-act="login">Đăng nhập</button>
-          <button class="btn" type="button" id="registerBtn">Đăng ký</button>
-        </form>
-        <p class="muted" id="authMsg"></p>
-        <div id="userPanel" hidden>
-          <p>Xin chào <b id="whoami"></b> <button class="btn" id="logoutBtn">Đăng xuất</button>
-            <button class="btn primary" id="exportBtn">Xuất Excel dự báo</button></p>
-        </div>
-      </section>
-
-      <section id="sqlPanel" hidden>
-        <h2>Dữ liệu SQL</h2>
-        <p class="sub">Chỉ đọc · một câu SELECT mỗi lần · tối đa 500 dòng</p>
-        <p class="chips" id="sqlTables"></p>
-        <textarea id="sqlText" rows="3" spellcheck="false">SELECT station, COUNT(*) AS so_du_bao, ROUND(AVG(abs_error), 2) AS mae FROM forecasts WHERE actual_pm25 IS NOT NULL GROUP BY station ORDER BY station</textarea>
-        <p><button class="btn primary" id="sqlRun">Chạy</button> <span class="muted" id="sqlMsg"></span></p>
-        <div class="table-wrap"><table id="sqlResult"></table></div>
-      </section>
-    </section>
-
-    <!-- ================= BÁO CÁO ================= -->
-    <section id="tab-report" class="view">
-      <p class="eyebrow">Báo cáo DA3</p>
-      <h1>Từ quan trắc đến dự báo một giờ</h1>
-      <p class="lede">Hệ thống tích lũy lịch sử theo từng trạm, tạo đặc trưng và dùng mô hình tổ hợp để ước lượng PM2.5 cho giờ kế tiếp.</p>
-      <ol class="steps">
-        <li><b>Quan trắc</b> — consumer nhận event qua WebSocket (<code>wss://</code>), backfill 48 giờ gần nhất và tự kết nối lại.</li>
-        <li><b>Buffer</b> — mỗi trạm giữ 48 giờ trong RAM; cần 25 giờ mới dự báo, trước đó là <i>warming up</i>.</li>
-        <li><b>Đặc trưng</b> — một module dùng chung cho train và serving: thời gian sin/cos, lag, rolling (không rò rỉ).</li>
-        <li><b>Dự báo</b> — Voting cho PM2.5 giờ kế tiếp; khi quan trắc thật tới thì tính sai số.</li>
-      </ol>
-      <h2>Nguồn dữ liệu</h2>
-      <ul class="links">
-        <li><a href="https://archive.ics.uci.edu/dataset/501/beijing+multi+site+air+quality+data" target="_blank" rel="noopener">Bộ dữ liệu UCI Beijing Multi-Site Air Quality</a></li>
-        <li><a href="https://beijing-observation-simulator.onrender.com/api/v1/live/latest" target="_blank" rel="noopener">Quan trắc mới nhất (simulator)</a></li>
-        <li><a href="https://beijing-observation-simulator.onrender.com/api/v1/live" target="_blank" rel="noopener">Luồng quan trắc</a></li>
-        <li><a href="https://beijing-observation-simulator.onrender.com/docs" target="_blank" rel="noopener">Tài liệu API simulator</a></li>
-        <li><a href="/docs">Tài liệu API Forecast Service</a></li>
-      </ul>
-      <p class="muted">Lưu ý: simulator phát lại dữ liệu 2013–2017 mà model đã học đến 2016-08, nên sai số realtime ở đoạn đó lạc quan; số trung thực là MAE kiểm thử.</p>
-    </section>
-  </main>
-  <footer class="wrap">AirScope / DA3 · Beijing Multi-Site Air Quality</footer>
+  <div class="shell">
+    <nav class="sidebar" id="sidebar" aria-label="Điều hướng"></nav>
+    <main class="view" id="view" aria-live="polite"></main>
+  </div>
+</div>
+<div class="toast" id="toast" role="status"></div>
+<noscript>AirScope cần bật JavaScript.</noscript>
 </body>
 </html>
