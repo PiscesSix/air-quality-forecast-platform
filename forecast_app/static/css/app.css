@@ -319,3 +319,12 @@ textarea.input { font: 13px ui-monospace, monospace; min-height: 96px; resize: v
 .links a { color: var(--primary); }
 @media (max-width: 1023px) { .split { grid-template-columns: minmax(0, 1fr); } }
 [hidden] { display: none !important; }
+
+.kv { display: grid; gap: 0; }
+.kv-row { display: grid; grid-template-columns: 36px 1fr; gap: 12px; align-items: center; padding: 11px 0; border-bottom: 1px solid var(--border); }
+.kv-row:last-child { border-bottom: 0; }
+.kv-row .icon { color: var(--primary); }
+.kv-label { color: var(--muted); font-size: 12.5px; }
+.kv-value { color: var(--title); font-weight: 700; font-size: 14.5px; }
+.bar-label { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; color: var(--text); margin-bottom: 6px; }
+.bar-label span:last-child { color: var(--title); font-weight: 600; }
