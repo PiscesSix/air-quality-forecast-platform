@@ -21,14 +21,14 @@ const STATION_KEY = "airscope-station";
 const GLOBAL_MS = 5000;
 
 const view = document.getElementById("view");
-const state = { station: readStation(), route: null, renderId: 0, status: null, latest: {}, timers: [] };
+const state = { station: readStation() || "Dongsi", pinned: !!readStation(), route: null, renderId: 0, status: null, latest: {}, timers: [] };
 
 function readStation() {
   try {
     const s = localStorage.getItem(STATION_KEY);
-    return STATIONS.includes(s) ? s : "Dongsi";
+    return STATIONS.includes(s) ? s : null;
   } catch (_) {
-    return "Dongsi";
+    return null;
   }
 }
 const currentRoute = () => {
@@ -84,6 +84,7 @@ function paintDots() {
 
 function setStation(st) {
   state.station = st;
+  state.pinned = true;
   try { localStorage.setItem(STATION_KEY, st); } catch (_) { /* storage bị chặn */ }
   renderPill();
   if (state.route === "tong-quan") render();
@@ -113,6 +114,12 @@ async function refreshGlobal() {
     const [s, l] = await Promise.all([api("/api/v1/status"), api("/api/v1/forecasts/latest")]);
     state.status = s;
     state.latest = Object.fromEntries(l.forecasts.map(f => [f.station, f]));
+    // Chưa chọn trạm nào và trạm mặc định đang thiếu số liệu: tạm chuyển sang trạm đầu tiên có dự báo
+    if (!state.pinned && !state.latest[state.station] && l.forecasts.length) {
+      state.station = l.forecasts[0].station;
+      renderPill();
+      if (state.route === "tong-quan") render();
+    }
     renderLive();
     paintDots();
   } catch (_) {
