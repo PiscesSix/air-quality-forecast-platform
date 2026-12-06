@@ -95,7 +95,7 @@ Service ghi mọi quan trắc, dự báo và sai số thực tế (khi quan tr�
 - **Backend**: không đặt `DATABASE_URL` → SQLite `data/app.db`; đặt → PostgreSQL (Render Postgres, tự gắn trong `render.yaml`).
 - **Migration**: `forecast_app/db/migrations/*.sql` (SQLite) và `migrations/postgres/*.sql`, chạy một lần lúc khởi động; đổi schema bằng file mới, không sửa file cũ.
 - **Endpoint**: `GET /api/v1/db/forecasts|summary|model-runs` (công khai), `POST /api/v1/auth/register|login`, `GET /api/v1/auth/me`, `GET /api/v1/export/forecasts.xlsx` (cần đăng nhập), `/api/v1/sql/*` (chỉ `admin`, chỉ đọc).
-- **Dashboard**: tab **Dữ liệu** xem lịch sử, MAE theo trạm, đăng nhập, xuất Excel, chạy SQL.
+- **Giao diện** (SPA nhiều trang): Tổng quan, Các trạm, So sánh mô hình, Lịch sử dự báo (xuất Excel), Dữ liệu SQL (admin), Hệ thống, Phân tích nâng cao, Báo cáo DA3, Đăng nhập.
 - **Test trên PostgreSQL**: `TEST_DATABASE_URL=postgresql://user@localhost/db python -m pytest -q` (DB rỗng).
 - Dữ liệu cũ hơn `DB_RETENTION_HOURS` (72) tự bị dọn để không đầy gói free 1 GB.
 

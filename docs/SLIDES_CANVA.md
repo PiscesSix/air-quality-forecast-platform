@@ -83,14 +83,14 @@ Màu gợi ý: nền trắng, xanh đậm `#0f1b2d`, nhấn xanh `#2563eb`, xanh
 ---
 
 ## Slide 8 — Dashboard và demo
-- Trạng thái kết nối, session, sequence
+- Khối simulator: session, sequence, thời điểm dữ liệu
 - KPI: PM2.5 hiện tại, dự báo +1h, mức AQI
-- Biểu đồ quan trắc và dự báo, bảng 12 trạm
-- Tab Dữ liệu: lịch sử và MAE từ database
+- Biểu đồ quan trắc và dự báo, sơ đồ 12 trạm
+- 9 trang: so sánh mô hình, lịch sử, phân tích
 - Đăng nhập, xuất Excel, trang SQL chỉ đọc
 
-**Hình:** `docs/figures/dashboard.png` và `docs/figures/dashboard_data.png`
-**Ghi chú:** Demo trực tiếp: chọn trạm, xem đường dự báo bám quan trắc, mở tab Dữ liệu để thấy số bản ghi tăng và MAE tính từ database, mở /api/v1/status. Lưu ý đánh thức simulator trước khi demo.
+**Hình:** `docs/figures/dashboard.png` và `docs/figures/dashboard_history.png`
+**Ghi chú:** Demo trực tiếp: chọn trạm, xem đường dự báo bám quan trắc, mở trang Lịch sử dự báo để thấy số bản ghi tăng và MAE tính từ database, mở /api/v1/status. Lưu ý đánh thức simulator trước khi demo.
 
 ---
 

@@ -101,7 +101,7 @@ Kiểm thử: 21 test riêng cho tầng database (ghi và chấm sai số, khôn
 
 Trên bản triển khai, sau vài phút đầu database đã lưu hàng nghìn dòng quan trắc và dự báo; MAE tính lại từ database (dự báo đã có quan trắc thật) dao động quanh 6–10 µg/m³ tuỳ đoạn dữ liệu simulator đang phát. Con số này lạc quan hơn MAE kiểm thử 10.69 ở những đoạn model đã học (xem mục 11).
 
-![Tab Dữ liệu](figures/dashboard_data.png)
+![Trang Lịch sử dự báo (dữ liệu từ database)](figures/dashboard_history.png)
 
 ## 9. API
 
@@ -109,9 +109,25 @@ Trên bản triển khai, sau vài phút đầu database đã lưu hàng nghìn 
 
 ## 10. Dashboard
 
-Trang Jinja2 + HTML/CSS/JavaScript + Chart.js, phục vụ cùng origin (không cần CORS), polling 5 giây. Gồm thanh trạng thái (kết nối / đang kết nối lại / warming up, session, sequence), chọn trạm, 4 KPI (PM2.5 hiện tại, dự báo +1h, mức chất lượng theo màu, MAE gần đây), biểu đồ quan trắc và dự báo, bảng so sánh 12 trạm và khối thông tin mô hình. Tab **Dữ liệu** hiển thị lịch sử đã lưu trong database (số bản ghi, MAE/RMSE tính lại từ database, MAE theo trạm, bảng dự báo có lọc), đăng nhập, xuất Excel và trang SQL cho admin. Trạng thái warming up hiển thị bằng thanh tiến độ thân thiện thay vì báo lỗi.
+Giao diện là ứng dụng một trang (SPA) bằng JavaScript thuần, phục vụ cùng origin với API (không cần CORS), polling 5 giây, vẽ biểu đồ bằng Chart.js. Bố cục gồm thanh tiêu đề (trạng thái realtime, trạm đang xem, menu người dùng), thanh bên điều hướng và danh sách 12 trạm kèm mức dự báo. Có 9 trang:
 
-![Dashboard](figures/dashboard.png)
+- **Tổng quan**: khối nguồn dữ liệu simulator (session, sequence, thời điểm dữ liệu, số sự kiện), 4 KPI (PM2.5 hiện tại, dự báo +1h, mức chất lượng theo màu, MAE gần đây), biểu đồ quan trắc và dự báo, sơ đồ 12 trạm, bảng so sánh trạm, hiệu năng mô hình.
+- **Các trạm**: 12 thẻ trạm kèm tiến độ buffer.
+- **So sánh mô hình**: bảng valid/test, MAE theo mô hình và theo trạm, cấu hình triển khai, đánh đổi kích thước.
+- **Lịch sử dự báo**: dữ liệu từ database (số bản ghi, MAE/RMSE tính lại, bảng có lọc và phân trang), xuất Excel khi đã đăng nhập.
+- **Dữ liệu SQL**: chỉ admin, xem bảng và chạy SELECT chỉ đọc.
+- **Hệ thống**: trạng thái consumer, buffer theo trạm, nhật ký reset.
+- **Phân tích nâng cao**: phân bố sai số, thật so với dự báo, MAE theo giờ.
+- **Báo cáo DA3** và **Đăng nhập / Đăng ký**.
+
+Trạng thái warming up hiển thị bằng thanh tiến độ thân thiện thay vì báo lỗi.
+
+![Trang Tổng quan](figures/dashboard.png)
+
+![Trang So sánh mô hình](figures/dashboard_compare.png)
+
+![Trang Phân tích nâng cao](figures/dashboard_analysis.png)
+
 
 ## 11. Triển khai
 
