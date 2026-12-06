@@ -1,24 +1,90 @@
 % Báo cáo Dự án 3 – Dự báo chất lượng không khí realtime.
-% Biên dịch: pdflatex bao_cao.tex (chạy 2 lần) hoặc tải cả thư mục docs lên Overleaf.
-\documentclass[12pt,a4paper]{article}
-\usepackage[utf8]{inputenc}
-\usepackage[T5]{fontenc}
-\usepackage{lmodern}
-\usepackage[a4paper,margin=2.5cm]{geometry}
+% Biên dịch: pdflatex main.tex (chạy 2 lần) trên Overleaf hoặc TeX Live.
+\documentclass[12pt]{article}
+\usepackage[a4paper]{geometry}
+\usepackage[utf8]{vietnam}
+
 \usepackage{graphicx}
+\usepackage{caption}
+\usepackage{float}
+
+% ----------------------------------------------------------------------
+% Gói ngoài, ngôn ngữ, lề, phông, lệnh tự định nghĩa và màu
+% ----------------------------------------------------------------------
+% Định dạng ngày hôm nay: YYYY-MM-DD
+\def\mydate{\leavevmode\hbox{\the\year-\twodigits\month-\twodigits\day}}
+\def\twodigits#1{\ifnum#1<10 0\fi\the#1}
+
+\usepackage{indentfirst}
+\usepackage{amsmath}        % lệnh bổ sung cho chế độ toán
+\usepackage{amssymb}        % ký hiệu toán
+\usepackage{anysize}        % tuỳ chỉnh lề
+\marginsize{2cm}{2cm}{2cm}{1.5cm} % {trái}{phải}{trên}{dưới}
+\usepackage{parskip}        % sửa hbox
+\usepackage[colorlinks = false, plainpages = false]{hyperref}
+\usepackage{xurl}           % ngắt dòng cho URL dài, phải nạp sau hyperref
+
+% Màu
+\usepackage{xcolor}
+\definecolor{istblue}{RGB}{3, 171, 230}
+\definecolor{dkgreen}{rgb}{0,0.6,0}
+\definecolor{graylight}{cmyk}{.30,0,0,.67}
+
+\usepackage{listings}
+
+\definecolor{codegreen}{rgb}{0,0.6,0}
+\definecolor{codegray}{rgb}{0.5,0.5,0.5}
+\definecolor{codepurple}{rgb}{0.58,0,0.82}
+\definecolor{backcolour}{rgb}{0.95,0.95,0.92}
+
+\lstdefinestyle{mystyle}{
+    backgroundcolor=\color{backcolour},
+    commentstyle=\color{codegreen},
+    keywordstyle=\color{blue},
+    numberstyle=\tiny\color{codegray},
+    stringstyle=\color{codepurple},
+    basicstyle=\ttfamily\footnotesize,
+    breakatwhitespace=false,
+    breaklines=true,
+    captionpos=b,
+    keepspaces=true,
+    numbers=left,
+    numbersep=5pt,
+    showspaces=false,
+    showstringspaces=false,
+    showtabs=false,
+    tabsize=4,
+    frame=single,
+    rulecolor=\color{codegray},
+    language=Python,
+}
+\lstset{style=mystyle}
+
+% Tiếng Việt trong code (bảng tối thiểu)
+\lstset{literate=%
+    {±}{{$\pm$}}1 {à}{{\`{a}}}1 {á}{{\'{a}}}1 {â}{{\^{a}}}1 %
+    {ã}{{\~{a}}}1 {ê}{{\^{e}}}1 {ì}{{\`{i}}}1 {ò}{{\`{o}}}1 %
+    {ó}{{\'{o}}}1 {ô}{{\^{o}}}1 {ù}{{\`{u}}}1 {ú}{{\'{u}}}1 %
+    {ă}{{\u{a}}}1 {Đ}{{\DJ}}1 {đ}{{\dj}}1 {ư}{{\uhorn}}1 %
+    {ạ}{{\d{a}}}1 {Ả}{{\h{A}}}1 {ả}{{\h{a}}}1 {ấ}{{\'{\^{a}}}}1 %
+    {ầ}{{\`{\^{a}}}}1 {ẩ}{{\h{\^{a}}}}1 {ẫ}{{\~{\^{a}}}}1 {ậ}{{\d{\^{a}}}}1 %
+    {ằ}{{\`{\u{a}}}}1 {ẵ}{{\~{\u{a}}}}1 {ặ}{{\d{\u{a}}}}1 {ẽ}{{\~{e}}}1 %
+    {ế}{{\'{\^{e}}}}1 {ể}{{\h{\^{e}}}}1 {ệ}{{\d{\^{e}}}}1 {ị}{{\d{i}}}1 %
+    {ỏ}{{\h{o}}}1 {ố}{{\'{\^{o}}}}1 {ồ}{{\`{\^{o}}}}1 {ổ}{{\h{\^{o}}}}1 %
+    {ỗ}{{\~{\^{o}}}}1 {ộ}{{\d{\^{o}}}}1 {ớ}{{\'{\ohorn}}}1 {ợ}{{\d{\ohorn}}}1 %
+    {ụ}{{\d{u}}}1 {ủ}{{\h{u}}}1 {ử}{{\h{\uhorn}}}1 {ữ}{{\~{\uhorn}}}1 %
+    {ự}{{\d{\uhorn}}}1 {—}{{---}}3
+}
+
+\setlength{\parskip}{8pt}
+
+\usepackage{tikz} % Trang bìa
 \usepackage{booktabs}
 \usepackage{array}
 \usepackage{enumitem}
-\usepackage{float}
-\usepackage{caption}
-\usepackage{xcolor}
-\usepackage[hidelinks]{hyperref}
 \usepackage{fancyhdr}
-\usepackage{setspace}
 
 \graphicspath{{../figures/}}
-\setstretch{1.15}
-\setlength{\parskip}{4pt}
 \setlist{itemsep=2pt,topsep=3pt}
 \captionsetup{font=small,labelfont=bf}
 \pagestyle{fancy}
@@ -35,22 +101,46 @@
 
 % ------------------------------------------------------------------ trang bìa
 \begin{titlepage}
-\centering
-\vspace*{2.5cm}
-{\large TRƯỜNG: [Tên trường]\par}
-\vspace{2.2cm}
-{\Huge\bfseries Dự báo chất lượng không khí realtime\par}
+\thispagestyle{empty}
+\begin{tikzpicture}[remember picture,overlay]
+  % khung đôi quanh trang
+  \draw[istblue,line width=3pt]
+    ([xshift=1.2cm,yshift=-1.2cm]current page.north west) rectangle
+    ([xshift=-1.2cm,yshift=1.2cm]current page.south east);
+  \draw[istblue,line width=0.8pt]
+    ([xshift=1.45cm,yshift=-1.45cm]current page.north west) rectangle
+    ([xshift=-1.45cm,yshift=1.45cm]current page.south east);
+  % dải màu phía trên
+  \fill[istblue]
+    ([xshift=1.2cm,yshift=-1.2cm]current page.north west) rectangle
+    ([xshift=-1.2cm,yshift=-3.6cm]current page.north east);
+  \node[white,font=\bfseries\large] at ([yshift=-2.4cm]current page.north)
+    {BÁO CÁO DỰ ÁN 3};
+\end{tikzpicture}
+
+\vspace*{2.2cm}
+\begin{center}
+{\large\bfseries TRƯỜNG: [Tên trường]\par}
+\vspace{2.4cm}
+{\color{istblue}\rule{0.6\textwidth}{1.2pt}\par}
 \vspace{0.6cm}
-{\Large Random Forest, Ensemble Learning, FastAPI và triển khai trên Render\par}
-\vspace{1.2cm}
-{\large Dự án 3 (DA3)\par}
+{\fontsize{26}{32}\selectfont\bfseries\color{istblue} Dự báo chất lượng\\ không khí realtime\par}
+\vspace{0.6cm}
+{\color{istblue}\rule{0.6\textwidth}{1.2pt}\par}
+\vspace{0.8cm}
+{\large Random Forest, Ensemble Learning, FastAPI\\ và triển khai trên Render\par}
 \vspace{3cm}
-\begin{tabular}{rl}
-Nhóm: & [Tên nhóm / thành viên] \\
-Giảng viên: & [Tên giảng viên] \\
+\begin{tabular}{r@{\hspace{1em}}l}
+\textbf{Nhóm thực hiện:} & [Tên nhóm / thành viên] \\[6pt]
+\textbf{Giảng viên hướng dẫn:} & [Tên giảng viên] \\[6pt]
+\textbf{Mã nguồn:} & \url{https://github.com/PiscesSix/air-quality-forecast-platform} \\[6pt]
+\textbf{Bản triển khai:} & \url{https://air-quality-forecast-platform-uus0.onrender.com/} \\
 \end{tabular}
+\end{center}
 \vfill
-{\large \today}
+\begin{center}
+{\large Ngày biên dịch: \mydate}
+\end{center}
 \end{titlepage}
 
 \tableofcontents
