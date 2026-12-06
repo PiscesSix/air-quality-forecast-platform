@@ -75,9 +75,10 @@ Màu gợi ý: nền trắng, xanh đậm `#0f1b2d`, nhấn xanh `#2563eb`, xanh
 - WebSocket wss, backfill, reconnect backoff
 - Bỏ event trùng; đổi session thì reset buffer
 - Đủ 25 giờ mới dự báo, trước đó warming_up
+- Lưu quan trắc và dự báo vào PostgreSQL
 
 **Hình:** sơ đồ mermaid trong `README.md` (xuất PNG)
-**Ghi chú:** Service giữ buffer 48 giờ cho mỗi trạm trong RAM. Mỗi event mới sinh feature, dự báo, rồi so với quan trắc thật khi giờ kế tiếp tới.
+**Ghi chú:** Service giữ buffer 48 giờ cho mỗi trạm trong RAM. Mỗi event mới sinh feature, dự báo, rồi ghi vào database; khi giờ kế tiếp tới thì điền quan trắc thật và sai số vào đúng dòng dự báo.
 
 ---
 
@@ -85,10 +86,11 @@ Màu gợi ý: nền trắng, xanh đậm `#0f1b2d`, nhấn xanh `#2563eb`, xanh
 - Trạng thái kết nối, session, sequence
 - KPI: PM2.5 hiện tại, dự báo +1h, mức AQI
 - Biểu đồ quan trắc và dự báo, bảng 12 trạm
-- Một Web Service Render, cùng origin
+- Tab Dữ liệu: lịch sử và MAE từ database
+- Đăng nhập, xuất Excel, trang SQL chỉ đọc
 
-**Hình:** `docs/figures/dashboard.png`
-**Ghi chú:** Demo trực tiếp: chọn trạm, xem đường dự báo bám quan trắc, mở /api/v1/status. Lưu ý đánh thức simulator trước khi demo.
+**Hình:** `docs/figures/dashboard.png` và `docs/figures/dashboard_data.png`
+**Ghi chú:** Demo trực tiếp: chọn trạm, xem đường dự báo bám quan trắc, mở tab Dữ liệu để thấy số bản ghi tăng và MAE tính từ database, mở /api/v1/status. Lưu ý đánh thức simulator trước khi demo.
 
 ---
 

@@ -78,30 +78,50 @@ Model deploy: **Voting**, file `model.joblib` 18.7 MB (compress=3), tiến trìn
 
 `Simulator → Consumer → Buffer RAM → Feature → Model → API → Dashboard`
 
+Song song với đó, mỗi quan trắc, dự báo và sai số được ghi vào **cơ sở dữ liệu** (mục 8).
+
 - **Consumer** (chạy nền trong `lifespan` của FastAPI): `GET /api/v1/live` lấy session → backfill 48 giờ gần nhất qua `/api/v1/live/events` → mở `wss://…/ws/v1/live` → nhận event. Mất kết nối thì reconnect với exponential backoff (1 s → tối đa 60 s, có jitter).
 - **Buffer**: mỗi trạm một `deque(maxlen=48)`. Cần ≥ 25 điểm mới dự báo; chưa đủ thì trạng thái `warming_up`.
 - **Chống lỗi dữ liệu**: bỏ event trùng theo `(session_id, sequence)`; đổi `session_id` hoặc thời gian không liên tục (simulator quay vòng, mất event) thì reset buffer để lag/rolling không trộn hai đoạn.
 - **Đối chiếu sai số**: mỗi dự báo được lưu; khi quan trắc của giờ *t+1* tới thì tính sai số tuyệt đối, dashboard hiển thị MAE 24 giờ gần nhất.
 
-## 8. API
+## 8. Cơ sở dữ liệu
 
-`GET /health`, `/api/v1/model`, `/api/v1/forecasts/latest`, `/api/v1/forecasts/{station}`, `/api/v1/observations/latest`, `/api/v1/status` và `GET /` (dashboard). `/health` luôn trả 200 kể cả khi đang reconnect, kèm trạng thái chi tiết (xem README).
+Buffer trong RAM chỉ phục vụ dự báo nên mất khi service khởi động lại. Để lưu lịch sử, hệ thống ghi vào database theo cơ chế đã dùng ở dự án iris-svm-fastapi.
 
-## 9. Dashboard
+- **Hai backend, một mã nguồn**: không đặt `DATABASE_URL` thì dùng SQLite (`data/app.db`) khi chạy local; đặt `DATABASE_URL` thì dùng PostgreSQL (Render Postgres). Kết nối PostgreSQL qua pool `psycopg_pool` và được bọc lại để mã truy vấn dùng chung API kiểu sqlite3.
+- **Migration đánh số**: các file trong `forecast_app/db/migrations/` (SQLite) và `migrations/postgres/` chạy đúng một lần lúc khởi động, ghi vào bảng `schema_migrations`. Đổi schema bằng file mới, không sửa file cũ nên không mất dữ liệu.
+- **Các bảng**: `observations` (quan trắc từng trạm theo `session_id`, `sequence`, `station`), `forecasts` (dự báo +1 giờ kèm `actual_pm25` và `abs_error` khi quan trắc thật của giờ kế tiếp tới), `model_runs` và `model_metrics` (bảng đánh giá mô hình, lưu một lần cho mỗi phiên bản), `users` (tài khoản).
+- **Chống trùng**: ràng buộc `UNIQUE (session_id, sequence, station[, horizon_hours])` cùng `ON CONFLICT DO NOTHING`, nên backfill hoặc reconnect ghi lại event cũ không tạo bản ghi trùng.
+- **Không làm hỏng realtime**: ghi database chạy trong thread riêng và là "best effort"; lỗi database chỉ được log (`/api/v1/status` có bộ đếm `errors`), consumer và dashboard vẫn chạy bình thường.
+- **Giới hạn dung lượng**: simulator phát 1 event mỗi 2 giây (khoảng một triệu dòng mỗi ngày) trong khi Postgres free chỉ có 1 GB, nên dữ liệu cũ hơn `DB_RETENTION_HOURS` (mặc định 72 giờ) tự bị xoá.
+- **Tài khoản và phân quyền**: mật khẩu băm bcrypt, đăng nhập nhận token JWT (HS256). Xuất Excel cần đăng nhập. Trang SQL chỉ dành cho tài khoản `admin` (mật khẩu lấy từ biến `ADMIN_PASSWORD`), chạy một câu SELECT mỗi lần trong transaction chỉ đọc, giới hạn 500 dòng và che cột `password_hash`; tên `admin` không đăng ký được từ web.
 
-Trang Jinja2 + HTML/CSS/JavaScript + Chart.js, phục vụ cùng origin (không cần CORS), polling 5 giây. Gồm thanh trạng thái (kết nối / đang kết nối lại / warming up, session, sequence), chọn trạm, 4 KPI (PM2.5 hiện tại, dự báo +1h, mức chất lượng theo màu, MAE gần đây), biểu đồ quan trắc và dự báo, bảng so sánh 12 trạm và khối thông tin mô hình. Trạng thái warming up hiển thị bằng thanh tiến độ thân thiện thay vì báo lỗi.
+Kiểm thử: 21 test riêng cho tầng database (ghi và chấm sai số, không nhân đôi khi phát lại, DB lỗi không làm hỏng ingest, dọn dữ liệu cũ, đăng ký/đăng nhập, xuất Excel, trang SQL từ chối mọi lệnh ghi) chạy cả trên SQLite và PostgreSQL thật.
+
+Trên bản triển khai, sau vài phút đầu database đã lưu hàng nghìn dòng quan trắc và dự báo; MAE tính lại từ database (dự báo đã có quan trắc thật) dao động quanh 6–10 µg/m³ tuỳ đoạn dữ liệu simulator đang phát. Con số này lạc quan hơn MAE kiểm thử 10.69 ở những đoạn model đã học (xem mục 11).
+
+![Tab Dữ liệu](figures/dashboard_data.png)
+
+## 9. API
+
+`GET /health`, `/api/v1/model`, `/api/v1/forecasts/latest`, `/api/v1/forecasts/{station}`, `/api/v1/observations/latest`, `/api/v1/status` và `GET /` (dashboard). Phần database thêm `GET /api/v1/db/forecasts`, `/api/v1/db/summary`, `/api/v1/db/model-runs` (công khai), `POST /api/v1/auth/register|login`, `GET /api/v1/auth/me`, `GET /api/v1/export/forecasts.xlsx` (cần đăng nhập) và `/api/v1/sql/*` (chỉ admin, chỉ đọc). `/health` luôn trả 200 kể cả khi đang reconnect, kèm trạng thái chi tiết (xem README).
+
+## 10. Dashboard
+
+Trang Jinja2 + HTML/CSS/JavaScript + Chart.js, phục vụ cùng origin (không cần CORS), polling 5 giây. Gồm thanh trạng thái (kết nối / đang kết nối lại / warming up, session, sequence), chọn trạm, 4 KPI (PM2.5 hiện tại, dự báo +1h, mức chất lượng theo màu, MAE gần đây), biểu đồ quan trắc và dự báo, bảng so sánh 12 trạm và khối thông tin mô hình. Tab **Dữ liệu** hiển thị lịch sử đã lưu trong database (số bản ghi, MAE/RMSE tính lại từ database, MAE theo trạm, bảng dự báo có lọc), đăng nhập, xuất Excel và trang SQL cho admin. Trạng thái warming up hiển thị bằng thanh tiến độ thân thiện thay vì báo lỗi.
 
 ![Dashboard](figures/dashboard.png)
 
-## 10. Triển khai
+## 11. Triển khai
 
-Một Web Service Render free: build `pip install -r requirements.txt`, start `uvicorn forecast_app.main:app --host 0.0.0.0 --port $PORT`, health check `/health`. Không train khi khởi động: artifact đã commit và chỉ nạp lúc start. Version Python/scikit-learn/numpy/pandas được pin khớp lúc train. Các bước chi tiết trong README.
+Một Web Service Render free kèm một Render Postgres free (khai báo trong `render.yaml`, `DATABASE_URL`, `JWT_SECRET` và `ADMIN_PASSWORD` do Render gắn/sinh; Postgres free hết hạn sau 30 ngày): build `pip install -r requirements.txt`, start `uvicorn forecast_app.main:app --host 0.0.0.0 --port $PORT`, health check `/health`. Không train khi khởi động: artifact đã commit và chỉ nạp lúc start. Version Python/scikit-learn/numpy/pandas được pin khớp lúc train. Các bước chi tiết trong README.
 
-## 11. Hạn chế và hướng phát triển
+## 12. Hạn chế và hướng phát triển
 
 - Simulator phát lại dữ liệu đã dùng để train (đến 2016-08), nên MAE realtime trong phần phát lại đó lạc quan; số liệu trung thực là metric test.
 - Chỉ dự báo horizon 1 giờ; có thể mở rộng 3/6/24 giờ.
 - Chưa dùng dữ liệu thời tiết dự báo; chưa tận dụng quan hệ không gian giữa các trạm (PM2.5 trạm lân cận).
-- Buffer và lịch sử nằm trong RAM nên mất khi service khởi động lại (đã có backfill nên khôi phục nhanh).
+- Buffer realtime nằm trong RAM nên mất khi service khởi động lại (đã có backfill nên khôi phục nhanh); lịch sử dài hạn nằm trong database nhưng bị dọn sau 72 giờ và Postgres free hết hạn sau 30 ngày.
 - Render free ngủ khi nhàn rỗi → cold start 30–60 giây.
-- Hướng phát triển: tối ưu bằng gradient boosting/LightGBM, khoảng tin cậy dự báo (quantile), cảnh báo ngưỡng AQI, lưu lịch sử vào cơ sở dữ liệu.
+- Hướng phát triển: tối ưu bằng gradient boosting/LightGBM, khoảng tin cậy dự báo (quantile), cảnh báo ngưỡng AQI, dùng dữ liệu đã lưu để theo dõi trôi dạt mô hình (drift) và huấn luyện lại định kỳ.
