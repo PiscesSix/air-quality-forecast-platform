@@ -15,6 +15,16 @@ export default {
       <div class="notice info" id="warm" hidden>${icon("timer", 18)}<div style="flex:1">
         <b>Đang khởi động dữ liệu.</b> <span id="warmText"></span>
         <div class="progress" style="margin-top:8px"><i id="warmBar" style="width:0"></i></div></div></div>
+      <section class="card" id="sim">
+        <div class="card-head"><div><h2>Nguồn dữ liệu: simulator của giảng viên</h2>
+          <p class="sub">beijing-observation-simulator.onrender.com · backfill HTTP rồi nhận realtime qua WebSocket (wss)</p></div>
+          <span class="badge neutral" id="simState">—</span></div>
+        <div class="grid cols-4">
+          <div><div class="kv-label">Session</div><div class="kv-value" id="simSess" style="font-size:12.5px;word-break:break-all">—</div></div>
+          <div><div class="kv-label">Sequence mới nhất</div><div class="kv-value" id="simSeq">—</div></div>
+          <div><div class="kv-label">Thời điểm dữ liệu (giờ BK)</div><div class="kv-value" id="simTime">—</div></div>
+          <div><div class="kv-label">Sự kiện đã nhận · cycle</div><div class="kv-value" id="simEv">—</div></div>
+        </div></section>
       <div class="grid cols-4" id="kpis">
         ${kpi("wind", "PM2.5 hiện tại", "—", "Quan trắc gần nhất", "kObs")}
         ${kpi("trending-up", "Dự báo +1 giờ", "—", "Mô hình Voting", "kPred")}
@@ -120,6 +130,11 @@ export default {
         api(`/api/v1/forecasts/${encodeURIComponent(ctx.station)}`)]);
       if (!ctx.alive()) return;
       lastLatest = Object.fromEntries(latest.forecasts.map(f => [f.station, f]));
+      $("simState").textContent = status.consumer_state;
+      $("simSess").textContent = status.source_session_id || "—";
+      $("simSeq").textContent = int(status.last_sequence);
+      $("simTime").textContent = shortTime(status.source_datetime);
+      $("simEv").textContent = `${int(status.event_count)} · cycle ${status.cycle ?? "—"}`;
       const warming = status.overall_status !== "ready";
       $("warm").hidden = !warming;
       if (warming) {
@@ -138,7 +153,7 @@ export default {
         $("kLvl").querySelector(".hint").textContent = lv.hint;
       } else {
         $("kLvl").querySelector(".value").textContent = "—";
-        $("kLvl").querySelector(".hint").textContent = st.status === "warming_up" ? `đang thu thập (${st.buffer_points}/${st.required_points} giờ)` : "chờ dữ liệu";
+        $("kLvl").querySelector(".hint").textContent = st.status === "insufficient_data" ? "thiếu số liệu PM2.5 ở trạm này, chờ giờ kế" : st.status === "warming_up" ? `đang thu thập (${st.buffer_points}/${st.required_points} giờ)` : "chờ dữ liệu";
       }
       setV("kMae", st.recent_mae === null ? "—" : `${num(st.recent_mae, 1)} <small>µg/m³</small>`,
         st.recent_mae === null ? "chưa đủ quan trắc để đối chiếu" : "24 giờ gần nhất");
