@@ -81,6 +81,24 @@ Gồm: lag/rolling không leak, feature parity batch↔realtime, nạp model + p
 
 Biến môi trường: `OBSERVATION_HTTP_URL`, `OBSERVATION_WS_URL`, `MODEL_PATH`, `FEATURE_COLUMNS_PATH`, `METRICS_PATH`, `BUFFER_HOURS`, `FORECAST_HORIZON`, `MODEL_VERSION` (xem `.env.example`).
 
+## Database
+
+Service ghi mọi quan trắc, dự báo và sai số thực tế (khi quan trắc giờ t+1 tới) vào database:
+
+| Bảng | Nội dung |
+|---|---|
+| `observations` | quan trắc từng trạm theo `(session_id, sequence, station)` |
+| `forecasts` | dự báo +1h, kèm `actual_pm25`, `abs_error` khi đã đối chiếu |
+| `model_runs`, `model_metrics` | bảng đánh giá mô hình (seed từ `artifacts/` lúc khởi động) |
+| `users` | tài khoản (bcrypt) |
+
+- **Backend**: không đặt `DATABASE_URL` → SQLite `data/app.db`; đặt → PostgreSQL (Render Postgres, tự gắn trong `render.yaml`).
+- **Migration**: `forecast_app/db/migrations/*.sql` (SQLite) và `migrations/postgres/*.sql`, chạy một lần lúc khởi động; đổi schema bằng file mới, không sửa file cũ.
+- **Endpoint**: `GET /api/v1/db/forecasts|summary|model-runs` (công khai), `POST /api/v1/auth/register|login`, `GET /api/v1/auth/me`, `GET /api/v1/export/forecasts.xlsx` (cần đăng nhập), `/api/v1/sql/*` (chỉ `admin`, chỉ đọc).
+- **Dashboard**: tab **Dữ liệu** xem lịch sử, MAE theo trạm, đăng nhập, xuất Excel, chạy SQL.
+- **Test trên PostgreSQL**: `TEST_DATABASE_URL=postgresql://user@localhost/db python -m pytest -q` (DB rỗng).
+- Dữ liệu cũ hơn `DB_RETENTION_HOURS` (72) tự bị dọn để không đầy gói free 1 GB.
+
 ## Deploy lên Render (free)
 
 1. Đẩy repo lên GitHub (có `artifacts/`; không cần train trên Render).

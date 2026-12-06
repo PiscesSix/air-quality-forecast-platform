@@ -21,6 +21,11 @@
 | 17 | Requirements | `requirements.txt` chỉ runtime (pin version); `requirements-dev.txt` thêm pyarrow, matplotlib, pytest | Build Render nhanh/nhẹ; slide gộp chung |
 | 18 | Python | `.python-version` = 3.12 + `PYTHON_VERSION=3.12` trong render.yaml | Train bằng 3.12.13 / scikit-learn 1.9.1; Render chọn patch mới nhất của 3.12 |
 | 19 | `.docx` | Xuất bằng pandoc (qua `pypandoc_binary`) từ `docs/TAI_LIEU_SAN_PHAM.md` | Máy không có pandoc hệ thống |
+| 20 | Database | `forecast_app/db/`: SQLite mặc định, PostgreSQL khi có `DATABASE_URL` (cùng cơ chế dự án iris-svm-fastapi: pool psycopg, wrapper kiểu sqlite3, migration đánh số, bcrypt + JWT, Excel, trang SQL chỉ đọc) | Lịch sử không mất khi Render restart; demo được với giảng viên |
+| 21 | Ghi DB best-effort | Lỗi DB chỉ log (`DbSink.errors`), không làm consumer dừng; dashboard realtime vẫn đọc RAM | Database là kho lưu, không phải đường chính của dự báo |
+| 22 | Chống trùng | `UNIQUE (session_id, sequence, station[, horizon])` + `ON CONFLICT DO NOTHING` | Backfill/reconnect ghi lại event cũ không nhân đôi |
+| 23 | Dung lượng | Dọn `observations`/`forecasts` cũ hơn `DB_RETENTION_HOURS` (72) mỗi 500 lần ghi | Simulator 2 s/event ≈ 1M dòng/ngày; Postgres free chỉ 1 GB |
+| 24 | Trang SQL | Chỉ tài khoản `SQL_VIEWER_USERS` (admin, mật khẩu = `ADMIN_PASSWORD`), một câu SELECT, transaction READ ONLY, che `password_hash` | Tránh lộ/sửa dữ liệu qua giao diện |
 
 ## Trade-off kích thước model (tập test, PM2.5 +1h)
 

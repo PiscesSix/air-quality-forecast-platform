@@ -43,6 +43,7 @@ function showTab(name) {
   document.querySelectorAll(".tab").forEach((t) => t.classList.toggle("active", t.dataset.tab === name));
   history.replaceState(null, "", "#" + name);
   if (name === "overview" && chart) chart.resize();
+  document.dispatchEvent(new CustomEvent("tabchange", { detail: name }));
 }
 
 function renderStatus(s) {
@@ -186,7 +187,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   $("stationMap").addEventListener("click", (e) => { const g = e.target.closest("[data-station]"); if (g) selectStation(g.dataset.station); });
   document.querySelectorAll("[data-tab]").forEach((b) => b.addEventListener("click", () => showTab(b.dataset.tab)));
   document.querySelectorAll("[data-goto]").forEach((a) => a.addEventListener("click", (e) => { e.preventDefault(); showTab(a.dataset.goto); }));
-  const h = location.hash.slice(1); if (["overview", "model", "report"].includes(h)) showTab(h);
+  const h = location.hash.slice(1); if (["overview", "model", "data", "report"].includes(h)) showTab(h);
   try { renderModel(await getJSON("/api/v1/model")); } catch (e) { $("perfList").innerHTML = "<dt>Chưa tải được thông tin model</dt><dd></dd>"; }
   refresh(); setInterval(refresh, POLL_MS);
 });

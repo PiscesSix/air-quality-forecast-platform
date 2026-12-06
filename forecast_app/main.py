@@ -14,6 +14,9 @@ from fastapi.templating import Jinja2Templates
 
 from . import config
 from .consumer import consume_forever
+from .db import core as dbcore
+from .db.api import router as db_router
+from .db.store import DbSink, seed_all
 from .features import MIN_POINTS
 from .model_service import ModelService
 from .schemas import (ForecastResponse, HealthResponse, ObservationResponse,
@@ -39,8 +42,19 @@ async def lifespan(app: FastAPI):
     except Exception:  # noqa: BLE001
         logging.exception("Không nạp được model — /health sẽ báo model_loaded=false")
     app.state.model = model
+    sink = None
+    app.state.db_ok = False
+    if config.DB_ENABLED:
+        try:  # migration + seed chạy một lần lúc khởi động; DB hỏng thì service vẫn chạy (không lưu)
+            await asyncio.to_thread(
+                seed_all, model.meta if model else {}, model.metrics if model else {})
+            sink = DbSink()
+            app.state.db_ok = True
+        except Exception:  # noqa: BLE001
+            logging.exception("Không kết nối được database — chạy không lưu trữ")
+    app.state.sink = sink
     app.state.state = RealtimeState(model, config.BUFFER_HOURS, config.FORECAST_HORIZON,
-                                    config.MODEL_VERSION, config.HISTORY_LIMIT)
+                                    config.MODEL_VERSION, config.HISTORY_LIMIT, sink=sink)
     app.state.consumer_task = None
     if model is not None and os.getenv("DISABLE_CONSUMER") != "1":
         app.state.consumer_task = asyncio.create_task(consume_forever(app.state.state))
@@ -51,11 +65,13 @@ async def lifespan(app: FastAPI):
             await app.state.consumer_task
         except asyncio.CancelledError:
             pass
+    dbcore.close_pools()
 
 
 app = FastAPI(title="Air Quality Forecast Service", version="1.0.0", lifespan=lifespan)
 app.mount("/static", StaticFiles(directory=PKG / "static"), name="static")
 templates = Jinja2Templates(directory=PKG / "templates")
+app.include_router(db_router)
 
 
 @app.get("/", include_in_schema=False, response_class=HTMLResponse)
@@ -71,7 +87,9 @@ def health(request: Request):
         status="ok", model_loaded=request.app.state.model is not None,
         consumer_connected=st.connected, source_session_id=st.session_id,
         last_sequence=st.last_sequence, buffer_ready_stations=st.buffer_ready_stations(),
-        latest_forecast_at=st.latest_forecast_at)
+        latest_forecast_at=st.latest_forecast_at,
+        database=dbcore.describe() if config.DB_ENABLED else None,
+        database_ok=bool(request.app.state.db_ok))
 
 
 @app.get("/api/v1/model")
@@ -114,4 +132,7 @@ def latest_observations(request: Request):
 
 @app.get("/api/v1/status")
 def status(request: Request):
-    return request.app.state.state.status()
+    out = request.app.state.state.status()
+    sink = request.app.state.sink
+    out["database"] = sink.info() if sink else {"backend": None, "enabled": config.DB_ENABLED}
+    return out

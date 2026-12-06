@@ -26,3 +26,21 @@ services:
         value: "1"
       - key: MODEL_VERSION
         value: rf-ensemble-v1
+      # Lịch sử quan trắc/dự báo/tài khoản nằm trong Render Postgres bên dưới.
+      - key: DATABASE_URL
+        fromDatabase:
+          name: air-quality-db
+          property: connectionString
+      # Khoá ký JWT, Render sinh một lần; không commit.
+      - key: JWT_SECRET
+        generateValue: true
+      # Mật khẩu tài khoản "admin" (duy nhất dùng được trang SQL); xem ở tab Environment.
+      - key: ADMIN_PASSWORD
+        generateValue: true
+
+databases:
+  # Free: 1 GB, hết hạn sau 30 ngày. Phải cùng region với web service.
+  - name: air-quality-db
+    plan: free
+    databaseName: air_quality
+    user: air_quality

@@ -66,3 +66,14 @@ footer{border-top:1px solid var(--rule);color:var(--quiet);font-size:12px;paddin
 .cols{grid-template-columns:1fr}.cols>section{padding-right:0}.cols>aside{padding:20px 0 0;border:0}
 .navbar{gap:10px;flex-wrap:wrap;height:auto;padding-top:10px}.tabs{order:3;width:100%;overflow-x:auto}.tab{padding:10px 12px}}
 @media(max-width:480px){.kpi strong{font-size:34px}}
+
+.btn{font:600 13px var(--sans);color:var(--ink);background:#fff;border:1px solid var(--quiet);border-radius:3px;padding:6px 12px;cursor:pointer}
+.btn:hover{background:var(--wash)}.btn.primary{background:var(--green);border-color:var(--green);color:#fff}.btn.primary:hover{background:#125544}
+.btn:disabled{opacity:.45;cursor:default}
+.inline-form{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
+input:not([type=checkbox]),textarea{font:inherit;color:var(--ink);padding:6px 10px;border:1px solid var(--quiet);background:#fff;border-radius:3px}
+textarea{width:100%;font:13px ui-monospace,monospace}
+#tab-data section{margin-bottom:22px}#tab-data .cols>section{margin-bottom:0}
+#dbRows tr,#sqlResult tr{cursor:default}
+#sqlResult td,#sqlResult th{font-size:13px}
+.err{color:#d1453b}

@@ -11,3 +11,7 @@ artifacts/_work/
 prompt_da3.md
 da3.pdf
 Hợp đồng*.docx
+
+# SQLite cục bộ
+data/*.db
+data/*.db-*

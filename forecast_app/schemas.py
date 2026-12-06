@@ -68,3 +68,5 @@ class HealthResponse(BaseModel):
     last_sequence: int
     buffer_ready_stations: int
     latest_forecast_at: datetime | None
+    database: str | None = None  # backend đang dùng, vd sqlite/app.db | postgresql/forecast
+    database_ok: bool = False

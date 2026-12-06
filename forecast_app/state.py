@@ -28,8 +28,10 @@ def _num(v):
 
 class RealtimeState:
     def __init__(self, model, buffer_hours: int = 48, horizon: int = 1,
-                 model_version: str = "rf-ensemble-v1", history_limit: int = 240):
+                 model_version: str = "rf-ensemble-v1", history_limit: int = 240,
+                 sink=None):
         self.model = model
+        self.sink = sink  # DbSink (hoặc None): lưu quan trắc/dự báo vào database
         self.buffer_hours = buffer_hours
         self.horizon = horizon
         self.model_version = model_version
@@ -110,25 +112,31 @@ class RealtimeState:
             self.cycle = event.get("cycle")
             self.event_count += 1
             self.last_event_at = datetime.now(timezone.utc)
-            for ob in event.get("observations", []):
-                self._append(ob, when)
+            actuals: list[dict] = []
+            obs_rows = [self._append(ob, when, actuals) for ob in event.get("observations", [])]
             frames = self._ready_frames()
             session_for_forecast = (session_id, sequence, when)
         forecasts = await asyncio.to_thread(self._compute, frames) if self.model else []
+        stored: list[dict] = []
         with self.lock:
-            if self.session_id != session_for_forecast[0] or self.last_sequence != sequence:
-                return "processed"  # đã bị reset/ghi đè trong lúc tính
-            self._store_forecasts(forecasts, *session_for_forecast)
+            if self.session_id == session_for_forecast[0] and self.last_sequence == sequence:
+                stored = self._store_forecasts(forecasts, *session_for_forecast)
+            # else: đã bị reset/ghi đè trong lúc tính → không lưu dự báo của event cũ
+        if self.sink is not None:
+            await self.sink.save({"session_id": session_id, "sequence": sequence,
+                                  "observations": obs_rows, "forecasts": stored,
+                                  "actuals": actuals})
         return "processed"
 
-    def _append(self, ob: dict, when: datetime) -> None:
+    def _append(self, ob: dict, when: datetime, actuals: list | None = None) -> dict:
         station = ob["station"]
         row = {"station": station, "source_datetime": when}
         for col in MEASUREMENTS:
             row[col] = _num(ob.get(col))
         buf = self.buffers.setdefault(station, deque(maxlen=self.buffer_hours))
         buf.append(row)
-        self.latest_obs[station] = {**row, "wind_direction": ob.get("wind_direction")}
+        row_out = {**row, "wind_direction": ob.get("wind_direction")}
+        self.latest_obs[station] = row_out
         # nếu quan trắc này là "thực tế" của một dự báo trước đó → tính sai số
         hist = self.history.get(station)
         if hist and row["pm25"] is not None:
@@ -136,9 +144,15 @@ class RealtimeState:
                 if rec["forecast_time"] == when and rec["actual_pm25"] is None:
                     rec["actual_pm25"] = row["pm25"]
                     rec["abs_error"] = abs(rec["predicted_pm25"] - row["pm25"])
+                    if actuals is not None:
+                        actuals.append({"session_id": rec["source_session_id"],
+                                        "sequence": rec["source_sequence"], "station": station,
+                                        "actual_pm25": rec["actual_pm25"],
+                                        "abs_error": rec["abs_error"]})
                     break
                 if rec["forecast_time"] < when:
                     break
+        return row_out
 
     def _ready_frames(self) -> dict[str, pd.DataFrame]:
         frames = {}
@@ -157,8 +171,9 @@ class RealtimeState:
                 for (_, r), p in zip(feats.iterrows(), preds)]
 
     def _store_forecasts(self, forecasts: list[dict], session_id: str, sequence: int,
-                         when: datetime) -> None:
+                         when: datetime) -> list[dict]:
         got = set()
+        stored = []
         for f in forecasts:
             st = f["station"]
             got.add(st)
@@ -167,6 +182,7 @@ class RealtimeState:
                    "source_session_id": session_id, "source_sequence": sequence,
                    "actual_pm25": None, "abs_error": None}
             self.history.setdefault(st, deque(maxlen=self.history_limit)).append(rec)
+            stored.append(rec)
             self.station_status[st] = "ready"
         for st, buf in self.buffers.items():
             if st not in got:
@@ -174,6 +190,7 @@ class RealtimeState:
                                            else "insufficient_data")
         if forecasts:
             self.latest_forecast_at = datetime.now(timezone.utc)
+        return stored
 
     # ------------------------------------------------------------------ đọc
     def _to_local(self, dt: datetime) -> datetime:

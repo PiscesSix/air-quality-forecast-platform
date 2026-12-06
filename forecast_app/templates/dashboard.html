@@ -8,6 +8,7 @@
   <link rel="stylesheet" href="/static/styles.css">
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js" defer></script>
   <script src="/static/dashboard.js" defer></script>
+  <script src="/static/data.js" defer></script>
 </head>
 <body>
   <header class="nav">
@@ -16,6 +17,7 @@
       <nav class="tabs" role="tablist">
         <button class="tab active" data-tab="overview" role="tab">Tổng quan</button>
         <button class="tab" data-tab="model" role="tab">Mô hình</button>
+        <button class="tab" data-tab="data" role="tab">Dữ liệu</button>
         <button class="tab" data-tab="report" role="tab">Báo cáo DA3</button>
       </nav>
       <span class="live" id="statePill" data-s="wait"><i></i><b id="stateText">Đang kết nối…</b></span>
@@ -113,6 +115,66 @@
         <h2>Đặc trưng đầu vào</h2>
         <p class="sub" id="featureCount"></p>
         <p class="chips" id="featureChips"></p>
+      </section>
+    </section>
+
+    <!-- ================= DỮ LIỆU (DATABASE) ================= -->
+    <section id="tab-data" class="view">
+      <p class="eyebrow">Cơ sở dữ liệu</p>
+      <h1>Lịch sử đã lưu</h1>
+      <p class="lede">Mỗi quan trắc, dự báo và sai số thực tế được ghi vào database (<code id="dbBackend">--</code>), nên số liệu không mất khi service khởi động lại.</p>
+
+      <section class="kpis">
+        <div class="kpi"><span class="k">Quan trắc đã lưu</span><strong id="dbObs">--</strong><span class="n">dòng · mỗi trạm mỗi giờ</span></div>
+        <div class="kpi"><span class="k">Dự báo đã lưu</span><strong id="dbFc">--</strong><span class="n" id="dbScored">--</span></div>
+        <div class="kpi"><span class="k">MAE thực tế</span><strong id="dbMae">--</strong><span class="u">µg/m³</span><span class="n">trên dự báo đã có quan trắc thật</span></div>
+        <div class="kpi"><span class="k">RMSE thực tế</span><strong id="dbRmse">--</strong><span class="u">µg/m³</span><span class="n" id="dbSpan">--</span></div>
+      </section>
+
+      <div class="cols">
+        <section>
+          <h2>Dự báo gần đây</h2>
+          <div class="toolbar">
+            <label for="dbStation">Trạm</label>
+            <select id="dbStation"><option value="">Tất cả</option>{% for s in stations %}<option value="{{ s }}">{{ s }}</option>{% endfor %}</select>
+            <label><input type="checkbox" id="dbScoredOnly"> chỉ dòng đã có thực tế</label>
+            <span class="right"><button class="btn" id="dbPrev">←</button> <span id="dbPage">1/1</span> <button class="btn" id="dbNext">→</button></span>
+          </div>
+          <div class="table-wrap"><table>
+            <thead><tr><th>Trạm</th><th>Dự báo cho</th><th class="num">Dự báo</th><th class="num">Thực tế</th><th class="num">Sai số</th></tr></thead>
+            <tbody id="dbRows"></tbody>
+          </table></div>
+        </section>
+        <aside>
+          <h2>MAE theo trạm</h2>
+          <p class="sub">Tính từ database</p>
+          <dl class="stats" id="dbByStation"><dt>Chưa có dữ liệu</dt><dd></dd></dl>
+        </aside>
+      </div>
+
+      <section>
+        <h2>Tài khoản</h2>
+        <p class="sub">Đăng nhập để xuất Excel. Tài khoản quản trị còn xem được bảng SQL (chỉ đọc).</p>
+        <form id="authForm" class="inline-form">
+          <input id="authUser" placeholder="Tên đăng nhập" autocomplete="username" minlength="3" required>
+          <input id="authPass" type="password" placeholder="Mật khẩu (≥ 6 ký tự)" autocomplete="current-password" minlength="6" required>
+          <button class="btn primary" type="submit" data-act="login">Đăng nhập</button>
+          <button class="btn" type="button" id="registerBtn">Đăng ký</button>
+        </form>
+        <p class="muted" id="authMsg"></p>
+        <div id="userPanel" hidden>
+          <p>Xin chào <b id="whoami"></b> <button class="btn" id="logoutBtn">Đăng xuất</button>
+            <button class="btn primary" id="exportBtn">Xuất Excel dự báo</button></p>
+        </div>
+      </section>
+
+      <section id="sqlPanel" hidden>
+        <h2>Dữ liệu SQL</h2>
+        <p class="sub">Chỉ đọc · một câu SELECT mỗi lần · tối đa 500 dòng</p>
+        <p class="chips" id="sqlTables"></p>
+        <textarea id="sqlText" rows="3" spellcheck="false">SELECT station, COUNT(*) AS so_du_bao, ROUND(AVG(abs_error), 2) AS mae FROM forecasts WHERE actual_pm25 IS NOT NULL GROUP BY station ORDER BY station</textarea>
+        <p><button class="btn primary" id="sqlRun">Chạy</button> <span class="muted" id="sqlMsg"></span></p>
+        <div class="table-wrap"><table id="sqlResult"></table></div>
       </section>
     </section>
 

@@ -8,6 +8,15 @@ import pytest
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 os.environ["DISABLE_CONSUMER"] = "1"
+# Database test: SQLite tạm; TEST_DATABASE_URL=postgresql://... để chạy cùng test trên PostgreSQL rỗng.
+# DATABASE_URL trong .env / shell bị bỏ qua để test không bao giờ đụng dữ liệu thật.
+import tempfile  # noqa: E402
+
+os.environ["DB_PATH"] = str(Path(tempfile.mkdtemp(prefix="forecast-tests-")) / "test.db")
+os.environ["DATABASE_URL"] = os.environ.get("TEST_DATABASE_URL", "")
+os.environ["JWT_SECRET"] = "test-secret-key-that-is-long-enough-for-hs256"
+os.environ["SQL_VIEWER_USERS"] = "admin"
+os.environ["ADMIN_PASSWORD"] = ADMIN_PASSWORD = "admin-test-pass"
 
 from forecast_app.features import MEASUREMENTS  # noqa: E402
 
