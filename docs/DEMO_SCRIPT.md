@@ -2,7 +2,7 @@
 
 ## Chuẩn bị (trước giờ demo ~3 phút) — bắt buộc vì cold start
 1. Mở `https://beijing-observation-simulator.onrender.com/health` → đợi trả `{"status":"ok"...}` (có thể 30–60 giây).
-2. Mở `https://air-quality-forecast-platform.onrender.com/health` (URL service của nhóm) → đợi `model_loaded: true`.
+2. Mở `https://air-quality-forecast-platform-uus0.onrender.com/health` (URL service của nhóm) → đợi `model_loaded: true`.
 3. Mở dashboard `/`, chọn trạm **Dongsi**, đợi thanh trạng thái chuyển sang xanh "Realtime · đang nhận dữ liệu".
 4. Mở sẵn tab `/docs` (Swagger) và `docs/figures/model_comparison.png`.
 
