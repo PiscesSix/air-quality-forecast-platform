@@ -19,14 +19,19 @@ import urllib.request
 import jwt
 
 
+# Gia tri cong khai (khong bi mat) cua Hub Auth dang chay; co the ghi de bang bien moi truong.
+DEFAULT_JWKS_URL = "https://psix-hub-auth.onrender.com/.well-known/jwks.json"
+DEFAULT_ISSUER = "https://psix-hub-auth.onrender.com"
+
+
 class HubAuthError(Exception):
     pass
 
 
 class HubVerifier:
     def __init__(self, jwks_url: str | None = None, issuer: str | None = None, ttl: int = 600):
-        self.jwks_url = jwks_url or os.getenv("HUB_JWKS_URL", "")
-        self.issuer = issuer or os.getenv("HUB_ISSUER", "")
+        self.jwks_url = jwks_url or os.getenv("HUB_JWKS_URL") or DEFAULT_JWKS_URL
+        self.issuer = issuer or os.getenv("HUB_ISSUER") or DEFAULT_ISSUER
         self.ttl = ttl
         self._keys: dict[str, object] = {}
         self._fetched = 0.0
