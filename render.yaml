@@ -8,6 +8,11 @@ services:
     healthCheckPath: /health
     autoDeploy: true
     envVars:
+      # Đăng nhập chung: chỉ cần khoá công khai (JWKS) của Hub Auth.
+      - key: HUB_JWKS_URL
+        value: https://psix-hub-auth.onrender.com/.well-known/jwks.json
+      - key: HUB_ISSUER
+        value: https://psix-hub-auth.onrender.com
       - key: PYTHON_VERSION
         value: "3.12"
       - key: OBSERVATION_HTTP_URL

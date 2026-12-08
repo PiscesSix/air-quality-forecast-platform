@@ -9,8 +9,11 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, Field, field_validator
 
+import secrets
+
 from .. import config
-from .core import IntegrityError, get_conn, utc_now
+from ..hub_auth_client import HubAuthError, HubVerifier
+from .core import IntegrityError, connect, get_conn, utc_now
 
 router = APIRouter(prefix="/api/v1/auth", tags=["Tài khoản"])
 _bearer = HTTPBearer(auto_error=False)
@@ -35,7 +38,41 @@ def create_token(user_id: int, username: str) -> tuple[str, int]:
     return jwt.encode(payload, config.jwt_secret(), algorithm=config.JWT_ALGORITHM), lifetime
 
 
+# --- Đăng nhập chung (Hub Auth): token RS256 do dịch vụ xác thực trung tâm ký, xác minh bằng JWKS ---
+_hub = HubVerifier()
+
+
+def _resolve_hub_user(claims: dict) -> int:
+    """Tài khoản Hub -> tài khoản cục bộ `hub-<sub>` (tạo lần đầu, mật khẩu ngẫu nhiên không ai biết)."""
+    name = f"hub-{claims['sub']}"
+    conn = connect()
+    try:
+        row = conn.execute("SELECT id FROM users WHERE username = ?", (name,)).fetchone()
+        if row is not None:
+            return row["id"]
+        try:
+            return create_user(conn, name, secrets.token_urlsafe(32))
+        except IntegrityError:
+            return conn.execute("SELECT id FROM users WHERE username = ?", (name,)).fetchone()["id"]
+    finally:
+        conn.close()
+
+
+def _decode_hub_token(token: str) -> dict:
+    try:
+        claims = _hub.verify(token)
+    except HubAuthError as exc:
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, str(exc)) from None
+    # Tên cục bộ luôn là hub-<id>, không dùng tên do người dùng chọn để không ai mạo danh "admin".
+    return {"id": _resolve_hub_user(claims), "username": f"hub-{claims['sub']}"}
+
+
 def decode_token(token: str) -> dict:
+    try:
+        if jwt.get_unverified_header(token).get("alg") == "RS256":
+            return _decode_hub_token(token)
+    except jwt.InvalidTokenError:
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Token không hợp lệ")
     try:
         payload = jwt.decode(token, config.jwt_secret(), algorithms=[config.JWT_ALGORITHM])
     except jwt.ExpiredSignatureError:
@@ -109,6 +146,8 @@ def ensure_admins(conn, log=print) -> None:
 
 @router.post("/register", status_code=status.HTTP_201_CREATED)
 def register(body: Credentials, conn=Depends(get_conn)):
+    if body.username.lower().startswith("hub-"):
+        raise HTTPException(409, "Tiền tố hub- dành cho tài khoản đăng nhập chung")
     if body.username.lower() in viewer_usernames():
         raise HTTPException(409, "Tên đăng nhập này được dành riêng")
     try:
