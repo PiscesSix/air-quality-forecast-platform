@@ -2,6 +2,7 @@
 const KEY = "airscope-auth";
 const listeners = new Set();
 const HUB_PORTAL = window.HUB_PORTAL_URL || "https://psix-hub-portal.onrender.com";
+const HUB_AUTH = window.HUB_AUTH_URL || "https://psix-hub-auth.onrender.com"; // dịch vụ đăng nhập độc lập
 
 // Đăng nhập chung: portal chuyển về kèm #hub_token=<JWT>. Lưu token rồi xoá khỏi URL.
 (function takeHubToken() {
@@ -18,7 +19,7 @@ const HUB_PORTAL = window.HUB_PORTAL_URL || "https://psix-hub-portal.onrender.co
 })();
 
 export function hubLoginUrl() {
-  return `${HUB_PORTAL}/#/dang-nhap?return=${encodeURIComponent(location.origin + location.pathname)}`;
+  return `${HUB_AUTH}/dang-nhap?return=${encodeURIComponent(location.origin + location.pathname)}`;
 }
 
 function read() {
